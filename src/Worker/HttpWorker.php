@@ -4,7 +4,6 @@ namespace FluffyDiscord\RapiraBundle\Worker;
 
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerBootingEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFailedEvent;
-use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFinishedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestReceivedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerResponseSentEvent;
 use FluffyDiscord\RapiraBundle\ErrorHandler\MinimalErrorPage;
@@ -28,11 +27,13 @@ use Symfony\Component\HttpFoundation\StreamedJsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\HttpCache\HttpCache;
 use Symfony\Component\HttpKernel\KernelInterface;
-use Symfony\Component\HttpKernel\RebootableInterface;
 use Symfony\Component\HttpKernel\TerminableInterface;
 
 class HttpWorker
 {
+    // @mago-ignore analysis:incompatible-property-default
+    use WorkerLifecycleTrait;
+
     private ?Request $requestInFlight = null;
 
     public function __construct(
@@ -74,17 +75,6 @@ class HttpWorker
         }
     }
 
-    private function log(string $message): void
-    {
-        if (\function_exists('Rapira\log')) {
-            \Rapira\log('[rapira-symfony] ' . $message);
-
-            return;
-        }
-
-        error_log('[rapira-symfony] ' . $message);
-    }
-
     private function handleExchange(Exchange $exchange): void
     {
         $failed = false;
@@ -94,16 +84,8 @@ class HttpWorker
         $writer = null;
         $containerHandlingRequest = null;
 
-        $outputBufferLevel = ob_get_level();
-        ob_start();
-
         try {
-            $this->sentryHub?->pushScope();
-
-            // @invariant The previous request may have shut down or rebooted the kernel: getContainer()
-            // throws until it boots, and the bound services must follow the new container.
-            $this->kernel->boot();
-            $this->rebindToCurrentContainer();
+            $this->beginUnitOfWork();
 
             $rapiraRequest = $exchange->getRequest();
             $this->eventDispatcher->dispatch(new WorkerRequestReceivedEvent($rapiraRequest));
@@ -122,7 +104,7 @@ class HttpWorker
 
             $this->eventDispatcher->dispatch(new WorkerResponseSentEvent($request, $response));
         } catch (RapiraThrowable $throwable) {
-            $this->log('exchange closed by host: ' . (string) $throwable);
+            $this->logClosedByHost('exchange', $throwable);
         } catch (\Throwable $throwable) {
             if ($rapiraRequest !== null) {
                 $this->eventDispatcher->dispatch(new WorkerRequestFailedEvent($rapiraRequest, $throwable));
@@ -138,13 +120,12 @@ class HttpWorker
 
             $failed = true;
         } finally {
-            $this->dropStrayOutput($outputBufferLevel);
+            $this->dropStrayOutput();
 
             $this->removeUploadsOfRequestInFlight();
             $this->requestInFlight = null;
 
-            $this->eventDispatcher->dispatch(new WorkerRequestFinishedEvent($rapiraRequest));
-            $this->servicesResetter?->reset();
+            $this->finishRequestAndResetServices($rapiraRequest);
 
             if ($request !== null) {
                 $this->breakSessionFactoryCycle($request);
@@ -153,28 +134,7 @@ class HttpWorker
             $this->releaseHttpCacheState($containerHandlingRequest, $request, $response);
             $this->releaseRequestFromErrorHandler();
 
-            $isRebootable = $this->kernel instanceof RebootableInterface;
-            if ($failed && $isRebootable) {
-                $this->kernel->reboot(null);
-            }
-
-            $this->sentryHub?->getClient()?->flush();
-            $this->sentryHub?->popScope();
-        }
-    }
-
-    private function rebindToCurrentContainer(): void
-    {
-        $container = $this->kernel->getContainer();
-
-        $servicesResetter = $container->has('services_resetter') ? $container->get('services_resetter') : null;
-        if ($servicesResetter instanceof ServicesResetterInterface) {
-            $this->servicesResetter = $servicesResetter;
-        }
-
-        $eventDispatcher = $container->has('event_dispatcher') ? $container->get('event_dispatcher') : null;
-        if ($eventDispatcher instanceof EventDispatcherInterface) {
-            $this->eventDispatcher = $eventDispatcher;
+            $this->endUnitOfWork($failed);
         }
     }
 
@@ -204,17 +164,6 @@ class HttpWorker
         if ($wasHandled) {
             $request->initialize();
             $httpCache->getRequest()->initialize();
-        }
-    }
-
-    private function dropStrayOutput(int $outputBufferLevel): void
-    {
-        while (ob_get_level() > $outputBufferLevel) {
-            $strayOutput = ob_get_clean();
-            $hasStrayOutput = \is_string($strayOutput) && $strayOutput !== '';
-            if ($hasStrayOutput) {
-                $this->log('dropped output printed outside the response: ' . $strayOutput);
-            }
         }
     }
 

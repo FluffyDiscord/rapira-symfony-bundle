@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package echo.v1;
+
+option php_namespace = "FluffyDiscord\\RapiraBundle\\Tests\\Fixture";
+option php_metadata_namespace = "FluffyDiscord\\RapiraBundle\\Tests\\Fixture\\GPBMetadata";
+
+message EchoRequest {
+  string text = 1;
+  int32 count = 2;
+}
+
+message EchoReply {
+  string text = 1;
+}
+
+service EchoService {
+  rpc Echo(EchoRequest) returns (EchoReply);
+  rpc Count(EchoRequest) returns (stream EchoReply);
+  rpc CountWithLateHeader(EchoRequest) returns (stream EchoReply);
+  rpc Chatter(EchoRequest) returns (EchoReply);
+  rpc Fail(EchoRequest) returns (EchoReply);
+  rpc Crash(EchoRequest) returns (EchoReply);
+}

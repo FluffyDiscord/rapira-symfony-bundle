@@ -26,6 +26,7 @@
         "doctrine/dbal": "^3 || ^4",
         "doctrine/orm": "^2 || ^3",
         "doctrine/persistence": "^3 || ^4",
+        "google/protobuf": "^5",
         "jcupitt/vips": "^2",
         "phpunit/phpunit": "^13",
         "sentry/sentry-symfony": "^5",
@@ -35,7 +36,8 @@
         "sentry/sentry-symfony": "Report worker exceptions to Sentry",
         "doctrine/dbal": "Preconnect Doctrine connections at worker boot",
         "ext-xhprof": "Per-request profiling under the resident worker",
-        "jcupitt/vips": "Bound libvips's process-global cache at worker boot (RSS control)"
+        "jcupitt/vips": "Bound libvips's process-global cache at worker boot (RSS control)",
+        "google/protobuf": "Serve gRPC calls with generated protobuf message classes"
     },
     "autoload": {
         "files": [

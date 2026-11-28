@@ -36,6 +36,16 @@ RUN ./configure \
     && make -j"$(nproc)" && make install \
     && mkdir -p /usr/local/etc/php/conf.d
 
+# --- Generate the test app's protobuf message classes and descriptor set ---
+FROM ${DEBIAN_IMAGE} AS proto-build
+
+RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY tests/docker/app/proto /proto
+RUN mkdir /out \
+    && protoc --php_out=/out --include_imports --descriptor_set_out=/out/echo.binpb -I /proto /proto/echo/v1/echo.proto
+
 # --- Assemble the runtime with the Rapira binary and the app ---
 FROM ${DEBIAN_IMAGE} AS runtime
 
@@ -44,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=php-build /usr/local/ /usr/local/
-COPY --from=ghcr.io/rapira-rs/rapira:0.9.2-php8.5@sha256:cb6f0086097ba7e82e18a504df15beeb4c477ed036240b014e74edfde7b22f04 /usr/local/bin/rapira /usr/local/bin/rapira
+COPY --from=ghcr.io/rapira-rs/rapira:0.9.2-nightly.6a436be-php8.5@sha256:4fb42e9ac73abf57ef5bbeed15476486de8da495b88cb161599fa5c63bbdf7b1 /usr/local/bin/rapira /usr/local/bin/rapira
 COPY --from=composer:2@sha256:b6dcd72ca98fa19d0e5b8476de179859704891fad06dd9e0b96833d4c430a5fc /usr/bin/composer /usr/bin/composer
 
 RUN printf 'opcache.enable=1\nopcache.enable_cli=1\nopcache.jit=disable\nopcache.jit_buffer_size=0\nmemory_limit=256M\nvariables_order = "EGPCS"\n' > /usr/local/etc/php/php.ini \
@@ -56,6 +66,8 @@ COPY composer.json /bundle/composer.json
 COPY src /bundle/src
 COPY config /bundle/config
 COPY tests/docker/app /app
+COPY --from=proto-build /out/App/Grpc/Message /app/src/Grpc/Message
+COPY --from=proto-build /out/echo.binpb /app/proto/echo.binpb
 
 WORKDIR /app
 RUN composer install --no-interaction --no-progress --no-dev \

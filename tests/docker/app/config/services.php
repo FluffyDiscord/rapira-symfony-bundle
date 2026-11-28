@@ -9,5 +9,5 @@ return static function (ContainerConfigurator $container): void {
             ->autoconfigure();
 
     $services->load('App\\', '../src/')
-        ->exclude('../src/Kernel.php');
+        ->exclude(['../src/Kernel.php', '../src/Grpc/Message/']);
 };
