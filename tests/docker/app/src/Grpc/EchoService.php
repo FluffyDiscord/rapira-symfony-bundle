@@ -2,6 +2,7 @@
 
 namespace App\Grpc;
 
+use App\AppInstance;
 use App\Grpc\Message\EchoReply;
 use App\Grpc\Message\EchoRequest;
 use FluffyDiscord\RapiraBundle\Attribute\AsGrpcService;
@@ -46,6 +47,6 @@ class EchoService
 
     private function reply(string $text): EchoReply
     {
-        return new EchoReply(['text' => $text, 'pid' => getmypid()]);
+        return new EchoReply(['text' => $text, 'instance' => AppInstance::getId()]);
     }
 }

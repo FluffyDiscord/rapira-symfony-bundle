@@ -47,7 +47,7 @@ if wait_health; then
 
     for _ in 1 2 3; do curl -s -o /dev/null "${BASE}/" || true; done
 
-    codes=""; pids=""
+    codes=""; instances=""
     for _ in $(seq 1 200); do
         resp=$(curl -s -w '\n%{http_code}' "${BASE}/")
         code=$(printf '%s' "$resp" | tail -1)
@@ -55,12 +55,12 @@ if wait_health; then
         # assertion only fails on a real HTTP error, which is what a worker crash produces.
         [ "$code" = "000" ] && code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")
         codes="${codes}${code} "
-        pids="${pids}$(printf '%s' "$resp" | head -1 | sed -n 's/.*pid=\([0-9]*\).*/\1/p') "
+        instances="${instances}$(printf '%s' "$resp" | head -1 | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p') "
     done
     offending=$(echo "$codes" | tr ' ' '\n' | grep -v '^200$' | grep -v '^$' | sort | uniq -c | tr '\n' ' ')
     [ -z "$offending" ] && ok "200 sequential requests all 200" || bad "non-200 responses: ${offending}"
-    distinct_pids=$(echo "$pids" | tr ' ' '\n' | sort -u | grep -c '[0-9]' || true)
-    [ "$distinct_pids" = "1" ] && ok "served by a single worker pid" || bad "expected 1 worker pid, saw $distinct_pids"
+    distinct_instances=$(echo "$instances" | tr ' ' '\n' | sort -u | grep -c '[0-9a-f]' || true)
+    [ "$distinct_instances" = "1" ] && ok "served by one app instance" || bad "expected 1 app instance, saw $distinct_instances"
 
     marker=$(curl -s "${BASE}/" | sed -n 's/.*marker=\([^ ]*\).*/\1/p')
     [ "$marker" = "from-env-runtime" ] && ok "docker -e value wins over .env.local.php (EGPCS)" || bad "marker was '$marker', expected from-env-runtime"
@@ -97,13 +97,13 @@ fi
 log "IT-103  throwable after head: worker survives, next request fine"
 start -e RAPIRA_TEST_MARKER=m
 if wait_health; then
-    pid_before=$(curl -s "${BASE}/" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+    instance_before=$(curl -s "${BASE}/" | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p')
     curl -s -o /dev/null "${BASE}/boom-after-head" || true
     sleep 0.3
     after=$(curl -s "${BASE}/")
-    pid_after=$(echo "$after" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+    instance_after=$(echo "$after" | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p')
     echo "$after" | grep -q 'OK marker=' && ok "next request after mid-stream throw is 200" || bad "worker did not recover: $after"
-    [ -n "$pid_before" ] && [ "$pid_before" = "$pid_after" ] && ok "worker pid unchanged ($pid_after)" || bad "pid changed $pid_before -> $pid_after"
+    [ -n "$instance_before" ] && [ "$instance_before" = "$instance_after" ] && ok "the worker caught the throw itself: app instance unchanged ($instance_after)" || bad "app instance changed $instance_before -> $instance_after: the throw escaped to the host"
 else
     bad "container never became healthy"
 fi
@@ -423,7 +423,7 @@ GRPCURL_IMAGE="fullstorydev/grpcurl:v1.9.3@sha256:085e183ca334eb4e81ca81ee12cbb2
 grpcurl_run() { docker run --rm --network "container:${CID}" "$GRPCURL_IMAGE" -plaintext "$@" 2>&1; }
 grpc_call()   { grpcurl_run -d "$2" 127.0.0.1:8000 "echo.v1.EchoService/$1"; }
 reply_texts() { printf '%s\n' "$1" | sed -n 's/^  "text": "\([^"]*\)",*$/\1/p' | paste -sd ' ' -; }
-reply_pids()  { printf '%s\n' "$1" | sed -n 's/^  "pid": \([0-9]*\)$/\1/p' | paste -sd ' ' -; }
+reply_instances() { printf '%s\n' "$1" | sed -n 's/^  "instance": "\([0-9a-f]*\)"$/\1/p' | paste -sd ' ' -; }
 status_code() { printf '%s\n' "$1" | sed -n 's/^  Code: //p'; }
 
 wait_grpc() {
@@ -450,7 +450,7 @@ if wait_grpc; then
 
     resp=$(grpc_call Crash '{"text":"x"}')
     after=$(grpc_call Echo '{"text":"after-crash"}')
-    pid_after=$(reply_pids "$after")
+    instance_after=$(reply_instances "$after")
     worker_starts=$(docker logs "$CID" 2>&1 | grep -c 'rapira grpc worker started' || true)
     [ "$(status_code "$resp")" = "Internal" ] && ok "crashing handler arrives as Internal" || bad "Crash answered: $resp"
     [ "$(reply_texts "$after")" = "after-crash" ] && ok "the call after the crash succeeds" || bad "after the crash: $after"
@@ -462,15 +462,15 @@ if wait_grpc; then
     resp=$(grpc_call Shout '{"text":"x"}')
     [ "$(status_code "$resp")" = "Unimplemented" ] && ok "RPC without a PHP handler arrives as Unimplemented" || bad "Shout answered: $resp"
 
-    succeeded=0; pids="${pid_after} "
+    succeeded=0; instances="${instance_after} "
     for i in $(seq 1 50); do
         resp=$(grpc_call Echo "{\"text\":\"call-${i}\"}")
         [ "$(reply_texts "$resp")" = "call-${i}" ] && succeeded=$((succeeded + 1))
-        pids="${pids}$(reply_pids "$resp") "
+        instances="${instances}$(reply_instances "$resp") "
     done
     [ "$succeeded" = "50" ] && ok "50 sequential unary calls all succeed" || bad "only $succeeded of 50 unary calls succeeded"
-    distinct_pids=$(echo "$pids" | tr ' ' '\n' | sort -u | grep -c '[0-9]' || true)
-    [ "$distinct_pids" = "1" ] && ok "served by a single worker pid" || bad "expected 1 worker pid, saw $distinct_pids"
+    distinct_instances=$(echo "$instances" | tr ' ' '\n' | sort -u | grep -c '[0-9a-f]' || true)
+    [ "$distinct_instances" = "1" ] && ok "served by one app instance" || bad "expected 1 app instance, saw $distinct_instances"
 else
     bad "grpc container never answered reflection"
     docker logs "$CID" 2>&1 | tail -20

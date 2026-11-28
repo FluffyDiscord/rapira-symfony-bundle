@@ -12,7 +12,7 @@ message EchoRequest {
 
 message EchoReply {
   string text = 1;
-  int32 pid = 2;
+  string instance = 2;
 }
 
 service EchoService {

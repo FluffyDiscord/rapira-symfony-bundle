@@ -24,6 +24,8 @@ DDEV users: see [DDEV add-on](#ddev-add-on).
 - Symfony `^7.4 || ^8`
 - For gRPC: `google/protobuf` and `protoc`
 
+Rapira builds newer than 0.9.2 run each PHP worker as a thread of one process, on ZTS PHP. 0.9.2 runs each worker as a process of its own. The examples here use the newer pool key `workers`; on 0.9.2 it's `processes`.
+
 ## Installation
 
 ```shell
@@ -69,12 +71,14 @@ listen = "0.0.0.0:8000"
 [http.pool]
 entrypoint = "public/index.php"
 mode = "dispatcher"
-processes = 4
+workers = 4
 ```
 
 ```shell
 rapira serve rapira.toml
 ```
+
+> With OPcache on, builds newer than 0.9.2 start more than one worker in total, across all pools, only on PHP 8.4.29, 8.5.14, 8.6.1 or later. On older PHP they exit at boot: `PHP 8.5.13 cannot run 4 workers with OPcache`.
 
 Full sample: [`rapira.toml`](rapira.toml).
 
@@ -98,7 +102,7 @@ listen = "0.0.0.0:8000"
 [http.pool]
 entrypoint = "public/index.php"
 mode = "classic"
-processes = 2
+workers = 2
 ```
 
 ```shell
@@ -155,7 +159,7 @@ The bundle warms during worker boot, before Rapira sends the first request. Zero
 
 `dispatcher` mode only — the runtime sets `APP_RUNTIME_MODE=web=1&worker=1`, whatever `.env` says. `classic` mode keeps nothing warm, so warmup switches itself off.
 
-Warmed classes live in each worker's opcache — budget `opcache.memory_consumption` × `processes`.
+Warmed classes live in OPcache. On 0.9.2 each worker has its own, so budget `opcache.memory_consumption` × `processes`. Newer builds have one OPcache for all workers.
 
 `opcache.preload` works too: point it at `config/preload.php`, from Symfony's recipe. The container preload warmer isn't needed then.
 
@@ -231,7 +235,7 @@ Over the limit → `413`.
 - Details go to the Rapira log and Sentry if installed.
 - Over `max_execution_time` or `memory_limit` → `502`; the next request works.
 
-**`max_execution_time` only counts CPU time.** A stalled database or HTTP call keeps the worker busy, and requests queue behind it. Cap it:
+**On 0.9.2, `max_execution_time` only counts CPU time.** A stalled database or HTTP call keeps the worker busy, and requests queue behind it. Newer builds count wall time, unless `execution_clock = "cpu"` is set in the pool table. Cap it:
 
 `rapira.toml`
 
@@ -240,9 +244,9 @@ Over the limit → `413`.
 request_terminate_timeout_secs = 60
 ```
 
-Over the limit → Rapira kills and replaces the worker; that client's connection drops.
+Over the limit → `502`, and the worker starts your app again. On 0.9.2, Rapira kills and replaces the worker instead, and that client's connection drops.
 
-> Uploads of a killed worker stay in `rapira-spool-<pid>` under `[http.uploads]` `dir` until Rapira restarts.
+> On 0.9.2, uploads of a killed worker stay in `rapira-spool-<pid>` under `[http.uploads]` `dir` until Rapira restarts.
 
 Not covered:
 
@@ -317,7 +321,7 @@ composer dump-autoload
  [http.pool]
  entrypoint = "public/index.php"
  mode = "dispatcher"
- processes = 4
+ workers = 4
 +
 +[grpc]
 +listen = "0.0.0.0:50051"
@@ -326,10 +330,10 @@ composer dump-autoload
 +[grpc.pool]
 +entrypoint = "public/index.php"
 +mode = "dispatcher"
-+processes = 4
++workers = 4
 ```
 
-Both pools run the same `public/index.php`. The bundle starts its gRPC worker in the `[grpc.pool]` processes.
+Both pools run the same `public/index.php`. The bundle runs its gRPC worker loop in each `[grpc.pool]` worker.
 
 > The pool serves the services of every `.proto` file that no other file in the descriptor set imports. To serve a service of an imported file, list every service to serve under `[grpc]`: `services = ["billing.v1.InvoiceService", "billing.v1.RefundService"]`.
 
@@ -460,7 +464,9 @@ readonly class GrpcTokenListener
 
 Each call gets the HTTP worker's lifecycle. The kernel boots once, `services_resetter` runs after every call, a crash reboots the kernel, and Sentry gets one scope per call. Output your code prints (`echo`, `var_dump()`) is dropped and written to the Rapira log, as in HTTP. [Database connections](#database-connections) behave the same. With `doctrine.preconnect: true`, each call starts on a checked connection. A transaction a call left open is rolled back after the call whenever `doctrine/dbal` is installed.
 
-A worker runs one call at a time and keeps every connection it accepts. A gRPC client usually sends all calls of a channel over one HTTP/2 connection, so they queue on one worker, whatever `processes` says. A stream holds its worker until it ends. **Open several connections from the client, or spread the calls with an L7 load balancer.**
+A worker runs one call at a time. The calls of one connection run on any idle worker of the pool. A streaming call holds its worker until the stream ends. When every worker is busy, the other calls wait in the pool's queue.
+
+> On 0.9.2, one worker serves every call of a connection. A gRPC client usually sends all calls of a channel over one HTTP/2 connection, so they queue on that worker. Open several connections from the client there, or spread the calls with an L7 load balancer.
 
 Not covered:
 

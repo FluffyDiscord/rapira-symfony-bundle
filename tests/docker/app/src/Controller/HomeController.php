@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\AppInstance;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -23,6 +24,6 @@ class HomeController
     {
         $workerFlag = $this->isWorker ? '1' : '0';
 
-        return new Response('OK marker=' . $this->marker . ' worker=' . $workerFlag . ' pid=' . getmypid());
+        return new Response('OK marker=' . $this->marker . ' worker=' . $workerFlag . ' instance=' . AppInstance::getId());
     }
 }

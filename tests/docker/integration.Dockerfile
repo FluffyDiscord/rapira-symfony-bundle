@@ -1,6 +1,6 @@
 # End-to-end integration image: a minimal Symfony app that uses the bundle, served by the
-# pinned Rapira binary over a PHP-embed library built from source on Debian trixie (the OS
-# the nightly binary is built against). Extensions are trimmed to what this test app needs.
+# pinned Rapira binary over a ZTS PHP-embed library built from source on Debian trixie (the OS
+# and PHP version the nightly binary is built against). Extensions are trimmed to what this test app needs.
 #
 # Build context is the bundle repo root.
 
@@ -9,8 +9,8 @@ ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:f6b08b09a05725f9431502d3b5714f5c4576e
 # --- Build the PHP embed library + CLI from source ---
 FROM ${DEBIAN_IMAGE} AS php-build
 
-ARG PHP_VERSION=8.5.10
-ARG PHP_SHA256=f5c0ac99b85b3d677de475c2e4f509f9b4f54663f3ee5a84d6d9481a521d4100
+ARG PHP_VERSION=8.5.13
+ARG PHP_SHA256=3aeb20a7e667e197929747f76047409196f91f0172357439319cba344df8b3e1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl build-essential pkg-config autoconf bison re2c \
@@ -27,7 +27,7 @@ RUN ./configure \
         --prefix=/usr/local \
         --with-config-file-path=/usr/local/etc/php \
         --with-config-file-scan-dir=/usr/local/etc/php/conf.d \
-        --enable-embed=shared --enable-cli --enable-opcache \
+        --enable-embed=shared --enable-zts --disable-zend-signals --enable-cli --enable-opcache \
         --enable-session --enable-mbstring --enable-tokenizer --enable-ctype \
         --enable-filter --enable-fileinfo --enable-phar --enable-posix --enable-pcntl \
         --with-openssl --with-curl --with-zlib --with-pcre-jit --with-iconv \
@@ -54,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=php-build /usr/local/ /usr/local/
-COPY --from=ghcr.io/rapira-rs/rapira:0.9.2-nightly.6a436be-php8.5@sha256:4fb42e9ac73abf57ef5bbeed15476486de8da495b88cb161599fa5c63bbdf7b1 /usr/local/bin/rapira /usr/local/bin/rapira
+COPY --from=ghcr.io/rapira-rs/rapira:nightly-php8.5@sha256:f91d40b1357bb6aea416229733739d4afea62012939753f116d365a3a55f5353 /usr/local/bin/rapira /usr/local/bin/rapira
 COPY --from=composer:2@sha256:b6dcd72ca98fa19d0e5b8476de179859704891fad06dd9e0b96833d4c430a5fc /usr/bin/composer /usr/bin/composer
 
 RUN printf 'opcache.enable=1\nopcache.enable_cli=1\nopcache.jit=disable\nopcache.jit_buffer_size=0\nmemory_limit=256M\nvariables_order = "EGPCS"\n' > /usr/local/etc/php/php.ini \

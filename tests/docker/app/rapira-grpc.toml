@@ -6,7 +6,7 @@ reflection = true
 [grpc.pool]
 entrypoint = "public/index.php"
 mode = "dispatcher"
-processes = 1
+workers = 1
 
 [log]
 level = "info"

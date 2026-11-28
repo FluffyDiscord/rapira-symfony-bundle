@@ -10,7 +10,7 @@ max_files = 20
 [http.pool]
 entrypoint = "public/index.php"
 mode = "dispatcher"
-processes = 1
+workers = 1
 
 [log]
 level = "info"
