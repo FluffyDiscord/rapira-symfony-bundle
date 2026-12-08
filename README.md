@@ -354,7 +354,7 @@ Same rules as RoadRunner — see [Developing with Symfony and RoadRunner](https:
 
 Workers are threads of one process. They share the PID, `setlocale()` and `umask()`, so a `setlocale()` call in one request changes the locale for requests on every worker.
 
-Each worker serves one request at a time. Rapira can run up to 128 requests per worker on PHP Fibers, but a worker's kernel, services and database connection belong to the request in progress, and PDO blocks the thread. To serve more requests at once, raise `workers`.
+Each worker serves one request at a time: its kernel, services and database connection belong to the request in progress. To serve more requests at once, raise `workers`.
 
 ## DDEV add-on
 
