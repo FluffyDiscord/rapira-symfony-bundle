@@ -67,6 +67,7 @@ class HttpWorker extends AbstractWorker
         }
     }
 
+    // @mago-expect lint:halstead
     private function handleExchange(Exchange $exchange): void
     {
         $failed = false;
@@ -189,7 +190,7 @@ class HttpWorker extends AbstractWorker
             return;
         }
 
-        $request->setSessionFactory(fn (): never => throw new SessionNotFoundException('The session is gone because the request has finished.'));
+        $request->setSessionFactory(static fn (): never => throw new SessionNotFoundException('The session is gone because the request has finished.'));
     }
 
     private function releaseRequestFromErrorHandler(): void
@@ -214,6 +215,7 @@ class HttpWorker extends AbstractWorker
 
     private function writeErrorResponse(Exchange $exchange, \Throwable $throwable): void
     {
+        // @mago-expect lint:no-empty-catch-clause
         try {
             $isDebug = $this->kernel->isDebug();
             if ($isDebug) {
@@ -236,6 +238,7 @@ class HttpWorker extends AbstractWorker
 
     private function writeMinimalErrorPage(Exchange $exchange): void
     {
+        // @mago-expect lint:no-empty-catch-clause
         try {
             $html = MinimalErrorPage::render(500, null);
             $exchange->writeHead(500, ['content-type' => ['text/html; charset=utf-8']]);

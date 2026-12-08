@@ -6,6 +6,7 @@ final class MinimalErrorPage
 {
     public const int MESSAGE_MAX = 2048;
 
+    // @mago-expect lint:halstead
     /**
      * @param array<array-key, mixed>|null $error
      * @param string|null $detail
@@ -20,10 +21,16 @@ final class MinimalErrorPage
         $message = null;
         $location = null;
 
-        if ($error !== null && isset($error['message']) && \is_scalar($error['message'])) {
-            $message = (string) $error['message'];
-            if (isset($error['file'], $error['line']) && \is_scalar($error['file']) && \is_scalar($error['line'])) {
-                $location = (string) $error['file'] . ':' . (string) $error['line'];
+        $errorMessage = $error['message'] ?? null;
+        $errorFile = $error['file'] ?? null;
+        $errorLine = $error['line'] ?? null;
+
+        $hasMessage = \is_scalar($errorMessage);
+        if ($hasMessage) {
+            $message = (string) $errorMessage;
+            $hasLocation = \is_scalar($errorFile) && \is_scalar($errorLine);
+            if ($hasLocation) {
+                $location = (string) $errorFile . ':' . (string) $errorLine;
             }
         } elseif ($detail !== null && $detail !== '') {
             $message = $detail;

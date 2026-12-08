@@ -525,7 +525,7 @@
             "dist": {
                 "type": "path",
                 "url": "/bundle",
-                "reference": "c8c9635ce4aab7672e70ce3615f17a874fe69542"
+                "reference": "329b99fc9ab07d7c02346c15679b0ddc0a2e0d6a"
             },
             "require": {
                 "php": "~8.4.29 || ~8.5.14 || >=8.6.1",
@@ -534,16 +534,19 @@
                 "symfony/dependency-injection": "^7.4 || ^8",
                 "symfony/error-handler": "^7.4 || ^8",
                 "symfony/event-dispatcher": "^7.4 || ^8",
+                "symfony/filesystem": "^7.4 || ^8",
                 "symfony/framework-bundle": "^7.4 || ^8",
                 "symfony/http-foundation": "^7.4 || ^8",
                 "symfony/http-kernel": "^7.4 || ^8",
                 "symfony/runtime": "^7.4 || ^8"
             },
             "require-dev": {
+                "brianium/paratest": "^7.28",
                 "carthage-software/mago": "^1.59",
                 "doctrine/dbal": "^3 || ^4",
                 "doctrine/orm": "^2 || ^3",
                 "doctrine/persistence": "^3 || ^4",
+                "google/protobuf": "^5",
                 "jcupitt/vips": "^2",
                 "phpunit/phpunit": "^13",
                 "sentry/sentry-symfony": "^5",
@@ -552,6 +555,7 @@
             "suggest": {
                 "doctrine/dbal": "Preconnect Doctrine connections at worker boot",
                 "ext-xhprof": "Per-request profiling under the resident worker",
+                "google/protobuf": "Serve gRPC calls with generated protobuf message classes",
                 "jcupitt/vips": "Bound libvips's process-global cache at worker boot (RSS control)",
                 "sentry/sentry-symfony": "Report worker exceptions to Sentry"
             },

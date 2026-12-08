@@ -24,6 +24,7 @@ readonly class FormRegistryWarmer implements WorkerWarmerInterface
         }
 
         foreach ($this->formTypes as $formType) {
+            // @mago-expect lint:no-empty-catch-clause
             try {
                 $this->formRegistry->getType($formType::class);
             } catch (\Throwable) {

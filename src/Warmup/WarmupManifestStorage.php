@@ -4,6 +4,7 @@ namespace FluffyDiscord\RapiraBundle\Warmup;
 
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * @invariant Keep the manifest JSON, never includable PHP: opcache serves stale reads under
@@ -17,6 +18,7 @@ class WarmupManifestStorage
 
     public function __construct(
         private readonly string                 $manifestPath,
+        private readonly Filesystem             $filesystem,
         private readonly ?ParameterBagInterface $parameterBag = null,
         private readonly ?LoggerInterface       $logger = null,
     )
@@ -100,29 +102,8 @@ class WarmupManifestStorage
                 'files' => array_values(array_unique(array_merge($current['files'], $newFiles))),
             ];
 
-            $manifestDirectory = dirname($this->manifestPath);
-            if (!is_dir($manifestDirectory) && !@mkdir($manifestDirectory, 0777, true) && !is_dir($manifestDirectory)) {
-                $this->logWriteFailure('directory could not be created');
-
-                return false;
-            }
-
-            // @invariant The temp file sits next to the manifest, so rename() stays on one filesystem and atomic.
-            $tempPath = $manifestDirectory . '/.warmup.' . (int) getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
-
-            $json = json_encode($merged);
-            if ($json === false || @file_put_contents($tempPath, $json) === false) {
-                $this->logWriteFailure('temp file write failed');
-
-                return false;
-            }
-
-            if (!@rename($tempPath, $this->manifestPath)) {
-                @unlink($tempPath);
-                $this->logWriteFailure('rename failed');
-
-                return false;
-            }
+            $json = json_encode($merged, \JSON_THROW_ON_ERROR);
+            $this->filesystem->dumpFile($this->manifestPath, $json);
 
             return true;
         } catch (\Throwable $throwable) {

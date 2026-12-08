@@ -161,7 +161,7 @@ readonly class SymfonyRequestFactory implements SymfonyRequestFactoryInterface
             }
 
             $isPlainName = !\is_array($registeredCookie[$registeredName]);
-            $isRepeatedPlainName = $isPlainName && isset($seenNames[$registeredName]);
+            $isRepeatedPlainName = $isPlainName && array_key_exists($registeredName, $seenNames);
             if ($isRepeatedPlainName) {
                 continue;
             }

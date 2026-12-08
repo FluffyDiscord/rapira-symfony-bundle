@@ -36,7 +36,9 @@ class LearnedManifestWarmer implements WorkerWarmerInterface
         $alreadyIncluded = array_flip(get_included_files());
 
         foreach ($manifest['files'] as $file) {
-            if (isset($alreadyIncluded[$file]) || !is_file($file)) {
+            $isIncluded = array_key_exists($file, $alreadyIncluded);
+            $isFile = is_file($file);
+            if ($isIncluded || !$isFile) {
                 continue;
             }
 
@@ -46,7 +48,9 @@ class LearnedManifestWarmer implements WorkerWarmerInterface
 
     protected function compileFile(string $file): void
     {
+        // @mago-expect lint:no-empty-catch-clause
         try {
+            // @mago-expect lint:no-error-control-operator
             @opcache_compile_file($file);
         } catch (\Throwable) {
         }

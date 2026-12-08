@@ -23,10 +23,11 @@ class FluffyDiscordRapiraBundle extends Bundle
 
     public function getContainerExtension(): ?ExtensionInterface
     {
-        if ($this->extension === null) {
-            $this->extension = new FluffyDiscordRapiraExtension();
+        $this->extension ??= new FluffyDiscordRapiraExtension();
+        if ($this->extension === false) {
+            return null;
         }
 
-        return $this->extension ?: null;
+        return $this->extension;
     }
 }

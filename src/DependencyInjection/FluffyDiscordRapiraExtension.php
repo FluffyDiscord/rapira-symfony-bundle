@@ -135,6 +135,7 @@ class FluffyDiscordRapiraExtension extends Extension
 
         $storage = new Definition(WarmupManifestStorage::class, [
             $manifestPath,
+            new Reference('filesystem'),
             new Reference('parameter_bag', ContainerInterface::NULL_ON_INVALID_REFERENCE),
             new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
         ]);
@@ -275,9 +276,7 @@ class FluffyDiscordRapiraExtension extends Extension
             return true;
         }
 
-        $debug = (bool) $container->getParameter('kernel.debug');
-
-        return $debug;
+        return (bool) $container->getParameter('kernel.debug');
     }
 
     private function getDefaultXhprofOutputDir(): string

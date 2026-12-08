@@ -19,6 +19,8 @@ docker run --rm \
         set -e
         echo "=== Mago analyzer ==="
         php vendor/bin/mago analyze
+        echo "=== Mago linter ==="
+        php vendor/bin/mago lint
         echo "=== PHPUnit (paratest) ==="
         php vendor/bin/paratest
     '

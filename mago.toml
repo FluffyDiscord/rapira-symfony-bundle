@@ -7,3 +7,22 @@ includes = ["vendor"]
 [analyzer]
 minimum-fail-level = "warning"
 ignore = ["mixed-assignment"]
+
+[linter]
+minimum-fail-level = "warning"
+
+# Off: they clash with the project's conventions.
+[linter.rules]
+# No file declares strict types; turning it on changes scalar coercion everywhere.
+strict-types = { enabled = false }
+# Calls stay positional, independent of third-party parameter names.
+literal-named-argument = { enabled = false }
+# Asserts narrow types for the analyzer; a message adds nothing.
+assert-description = { enabled = false }
+# Class-wide sums punish the small named methods the code style asks for.
+cyclomatic-complexity = { enabled = false }
+too-many-methods = { enabled = false }
+kan-defect = { enabled = false }
+# Style only; else after return is banned by code review.
+no-else-clause = { enabled = false }
+no-boolean-flag-parameter = { enabled = false }

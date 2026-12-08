@@ -31,6 +31,7 @@ class BinaryFileResponseWriter extends ResponseWriter
         if ($canSendFile) {
             assert($realPath !== '');
             $length = $maxLength < 0 ? null : $maxLength;
+            // @mago-expect lint:no-empty-catch-clause
             try {
                 $exchange->sendFile($realPath, $offset, $length, true);
 

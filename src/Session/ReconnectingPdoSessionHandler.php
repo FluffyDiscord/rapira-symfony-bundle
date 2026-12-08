@@ -40,7 +40,7 @@ class ReconnectingPdoSessionHandler extends PdoSessionHandler
 
     public function validateId(#[\SensitiveParameter] string $sessionId): bool
     {
-        return $this->callWithReconnect(fn(PdoSessionHandler $handler): bool => $handler->validateId($sessionId));
+        return $this->callWithReconnect(static fn(PdoSessionHandler $handler): bool => $handler->validateId($sessionId));
     }
 
     public function read(#[\SensitiveParameter] string $sessionId): string
@@ -50,17 +50,17 @@ class ReconnectingPdoSessionHandler extends PdoSessionHandler
 
     public function write(#[\SensitiveParameter] string $sessionId, string $data): bool
     {
-        return $this->callWithReconnect(fn(PdoSessionHandler $handler): bool => $handler->write($sessionId, $data));
+        return $this->callWithReconnect(static fn(PdoSessionHandler $handler): bool => $handler->write($sessionId, $data));
     }
 
     public function destroy(#[\SensitiveParameter] string $sessionId): bool
     {
-        return $this->callWithReconnect(fn(PdoSessionHandler $handler): bool => $handler->destroy($sessionId));
+        return $this->callWithReconnect(static fn(PdoSessionHandler $handler): bool => $handler->destroy($sessionId));
     }
 
     public function updateTimestamp(#[\SensitiveParameter] string $sessionId, string $data): bool
     {
-        return $this->callWithReconnect(fn(PdoSessionHandler $handler): bool => $handler->updateTimestamp($sessionId, $data));
+        return $this->callWithReconnect(static fn(PdoSessionHandler $handler): bool => $handler->updateTimestamp($sessionId, $data));
     }
 
     public function gc(int $maxlifetime): int|false
@@ -140,6 +140,7 @@ class ReconnectingPdoSessionHandler extends PdoSessionHandler
 
     private function discardFailedHandler(): void
     {
+        // @mago-expect lint:no-empty-catch-clause
         try {
             $this->handler->close();
         } catch (\PDOException) {
