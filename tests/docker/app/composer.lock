@@ -521,16 +521,16 @@
         },
         {
             "name": "fluffydiscord/rapira-symfony-bundle",
-            "version": "dev-main",
+            "version": "dev-master",
             "dist": {
                 "type": "path",
                 "url": "/bundle",
-                "reference": "84d6df768f60dc377afe06723ed2f889cc2474aa"
+                "reference": "c8c9635ce4aab7672e70ce3615f17a874fe69542"
             },
             "require": {
-                "php": ">=8.4",
+                "php": "~8.4.29 || ~8.5.14 || >=8.6.1",
                 "psr/log": "^3",
-                "rapira/contract": "^0.9.2",
+                "rapira/contract": "^0.11",
                 "symfony/dependency-injection": "^7.4 || ^8",
                 "symfony/error-handler": "^7.4 || ^8",
                 "symfony/event-dispatcher": "^7.4 || ^8",
@@ -788,25 +788,35 @@
         },
         {
             "name": "rapira/contract",
-            "version": "0.9.2",
+            "version": "0.11.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/rapira-rs/contract.git",
-                "reference": "c188a82760e8c766f0f20d4bd428682b65f09b86"
+                "reference": "15f0578cbd87ee257e8d67a3cc2da630774d116a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/rapira-rs/contract/zipball/c188a82760e8c766f0f20d4bd428682b65f09b86",
-                "reference": "c188a82760e8c766f0f20d4bd428682b65f09b86",
+                "url": "https://api.github.com/repos/rapira-rs/contract/zipball/15f0578cbd87ee257e8d67a3cc2da630774d116a",
+                "reference": "15f0578cbd87ee257e8d67a3cc2da630774d116a",
                 "shasum": ""
             },
             "require": {
                 "php": "^8.4"
             },
+            "require-dev": {
+                "bamarni/composer-bin-plugin": "^1.8"
+            },
             "suggest": {
                 "rapira/testing": "Scripts the stub functions in tests, outside a Rapira process"
             },
             "type": "library",
+            "extra": {
+                "bamarni-bin": {
+                    "bin-links": true,
+                    "forward-command": false,
+                    "target-directory": "vendor-bin"
+                }
+            },
             "autoload": {
                 "files": [
                     "src/functions.php"
@@ -822,9 +832,9 @@
             "description": "PHP-side contract for Rapira, a PHP application server written in Rust. Stubs only — the extension provides the implementations.",
             "support": {
                 "issues": "https://github.com/rapira-rs/contract/issues",
-                "source": "https://github.com/rapira-rs/contract/tree/0.9.2"
+                "source": "https://github.com/rapira-rs/contract/tree/0.11.0"
             },
-            "time": "2026-11-02T08:54:40+00:00"
+            "time": "2026-12-07T15:48:03+00:00"
         },
         {
             "name": "symfony/cache",

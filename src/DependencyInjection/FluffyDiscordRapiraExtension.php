@@ -9,6 +9,7 @@ use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFailedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFinishedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestReceivedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerResponseSentEvent;
+use FluffyDiscord\RapiraBundle\Profiling\LeakReporter;
 use FluffyDiscord\RapiraBundle\Profiling\XhprofRequestProfiler;
 use FluffyDiscord\RapiraBundle\Session\ReconnectingSessionHandlerFactory;
 use FluffyDiscord\RapiraBundle\Vips\VipsCacheLimiter;
@@ -47,7 +48,7 @@ class FluffyDiscordRapiraExtension extends Extension
     public function load(array $configs, ContainerBuilder $container): void
     {
         $configuration = new Configuration();
-        /** @var array{warmup: array{enabled: bool, learn: bool, learn_requests: int, manifest_path: ?string}, doctrine: array{preconnect: bool}, session: array{keep_connection: bool}, profiling: array{xhprof: array{enabled: string|bool, output_dir: ?string}}, vips: array{enabled: string|bool, max_operations: int, max_memory_mb: int, max_files: int}} $config */
+        /** @var array{warmup: array{enabled: bool, learn: bool, learn_requests: int, manifest_path: ?string}, doctrine: array{preconnect: bool}, session: array{keep_connection: bool}, profiling: array{xhprof: array{enabled: string|bool, output_dir: ?string}, leak_report: array{enabled: bool, every_requests: int}}, vips: array{enabled: string|bool, max_operations: int, max_memory_mb: int, max_files: int}} $config */
         $config = $this->processConfiguration($configuration, $configs);
 
         $loader = new PhpFileLoader($container, new FileLocator(__DIR__ . '/../../config'));
@@ -71,6 +72,10 @@ class FluffyDiscordRapiraExtension extends Extension
         }
 
         $this->registerXhprofProfiling($container, $config['profiling']['xhprof']);
+
+        if ($config['profiling']['leak_report']['enabled']) {
+            $this->registerLeakReporter($container, $config['profiling']['leak_report']['every_requests']);
+        }
 
         $vipsEnabled = $this->shouldRegisterVipsCacheLimiter($config['vips']['enabled']);
         if ($vipsEnabled) {
@@ -231,6 +236,13 @@ class FluffyDiscordRapiraExtension extends Extension
         $profiler->addTag('kernel.event_listener', ['event' => WorkerResponseSentEvent::class, 'method' => 'onResponseSent']);
         $profiler->addTag('kernel.event_listener', ['event' => WorkerRequestFailedEvent::class, 'method' => 'onRequestFailed']);
         $container->setDefinition(XhprofRequestProfiler::class, $profiler);
+    }
+
+    private function registerLeakReporter(ContainerBuilder $container, int $everyRequests): void
+    {
+        $definition = new Definition(LeakReporter::class, [$everyRequests]);
+        $definition->addTag('kernel.event_listener', ['event' => WorkerRequestReceivedEvent::class, 'method' => '__invoke', 'priority' => 8]);
+        $container->setDefinition(LeakReporter::class, $definition);
     }
 
     private function shouldRegisterXhprof(ContainerBuilder $container, string|bool $enabled): bool

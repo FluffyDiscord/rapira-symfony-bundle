@@ -1,0 +1,12 @@
+[http]
+listen = "0.0.0.0:8000"
+max_body_size_mb = 20
+
+[http.pool]
+entrypoint = "public/index.php"
+mode = "dispatcher"
+workers = 4
+
+[log]
+level = "info"
+format = "plain"

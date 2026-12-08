@@ -5,7 +5,7 @@ max_body_size_mb = 20
 [http.pool]
 entrypoint = "public/index.php"
 mode = "classic"
-processes = 1
+workers = 1
 
 [log]
 level = "info"

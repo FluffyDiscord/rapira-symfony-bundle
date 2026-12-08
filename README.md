@@ -14,12 +14,13 @@ DDEV users: see [DDEV add-on](#ddev-add-on).
 - [Sentry](#sentry) — one scope per request
 - [Database connections](#database-connections) — keep opened and usable across requests; a leftover transaction is rolled back after its request
 - [xhprof profiling](#configuration)
+- [Leak report](#leak-report) — names the classes that pile up in a worker
 - [libvips cache limit](#configuration)
 
 ## Requirements
 
-- PHP >= 8.4
-- Rapira >= 0.9.2
+- PHP 8.4.29+ on 8.4, 8.5.14+ on 8.5, or 8.6.1+. Older releases can't run more than one worker with OPcache.
+- Rapira >= 0.11
 - Symfony `^7.4 || ^8`
 
 ## Installation
@@ -67,7 +68,7 @@ listen = "0.0.0.0:8000"
 [http.pool]
 entrypoint = "public/index.php"
 mode = "dispatcher"
-processes = 4
+workers = 4
 ```
 
 ```shell
@@ -78,7 +79,12 @@ Full sample: [`rapira.toml`](rapira.toml).
 
 `public/index.php` and `bin/console` stay untouched. Console and `classic` mode run the stock Symfony runner.
 
-> Rather not touch `composer.json`? Set `APP_RUNTIME` on the Rapira process (Dockerfile `ENV`, compose `environment`). `.env` is read too late for it.
+> To leave `composer.json` untouched, set `APP_RUNTIME` in `rapira.toml`. `.env` is read too late for it.
+>
+> ```toml
+> [http.pool.env]
+> APP_RUNTIME = 'FluffyDiscord\RapiraBundle\Runtime\Runtime'
+> ```
 
 ### dev vs prod
 
@@ -96,7 +102,7 @@ listen = "0.0.0.0:8000"
 [http.pool]
 entrypoint = "public/index.php"
 mode = "classic"
-processes = 2
+workers = 2
 ```
 
 ```shell
@@ -124,6 +130,9 @@ rapira:
         xhprof:
             enabled: false
             output_dir: ~
+        leak_report:
+            enabled: false
+            every_requests: 1000
     vips:
         enabled: auto
         max_operations: 50
@@ -141,7 +150,9 @@ rapira:
 | `session.keep_connection` | `true` | Keep the `PdoSessionHandler` connection open between requests; reconnect and retry when it dies. |
 | `profiling.xhprof.enabled` | `false` | `true` = profile every request. `auto` = only with `kernel.debug` on. Both need `ext-xhprof`. |
 | `profiling.xhprof.output_dir` | `null` | `null` = ini `xhprof.output_dir`, then `<sys_get_temp_dir>/xhprof`. |
-| `vips.enabled` | `auto` | Cap libvips's process-wide cache at worker boot. `auto` = when `jcupitt/vips` is installed and FFI works in the worker (`ffi.enable=1`); otherwise no worker can load libvips, so nothing to cap. `true` = also log why it can't. |
+| `profiling.leak_report.enabled` | `false` | Log the classes whose live object count keeps growing. See [Leak report](#leak-report). |
+| `profiling.leak_report.every_requests` | `1000` | Requests between two object counts, per worker. |
+| `vips.enabled` | `auto` | Cap libvips's process-wide cache at worker boot. Workers are threads of one process, so one cap covers all of them. `auto` = when `jcupitt/vips` is installed and FFI works in the worker (`ffi.enable=1`); otherwise no worker can load libvips, so nothing to cap. `true` = also log why it can't. |
 | `vips.max_*` | `50` / `50` / `20` | libvips cache limits: operations, memory (MB), open files. |
 
 ## Worker warmup
@@ -153,7 +164,7 @@ The bundle warms during worker boot, before Rapira sends the first request. Zero
 
 `dispatcher` mode only — the runtime sets `APP_RUNTIME_MODE=web=1&worker=1`, whatever `.env` says. `classic` mode keeps nothing warm, so warmup switches itself off.
 
-Warmed classes live in each worker's opcache — budget `opcache.memory_consumption` × `processes`.
+All workers share one OPcache, so `opcache.memory_consumption` counts once, not per worker.
 
 `opcache.preload` works too: point it at `config/preload.php`, from Symfony's recipe. The container preload warmer isn't needed then.
 
@@ -193,6 +204,8 @@ Autoconfigured. Or listen to `WorkerBootingEvent`.
  );
 ```
 
+For a long-lived stream (SSE), call `set_time_limit(0)` in the callback, since `max_execution_time` counts its `sleep()` too.
+
 `BinaryFileResponse` inside the `[http.sendfile]` root → Rapira sends it straight from disk. Outside it, or with `deleteFileAfterSend()` → streamed through PHP.
 
 ## Request data
@@ -200,7 +213,7 @@ Autoconfigured. Or listen to `WorkerBootingEvent`.
 Superglobals aren't per-request. Use the `Request`:
 
 - `$_GET`, `$_POST`, `$_COOKIE`, `$_FILES` are empty.
-- `$_SERVER` holds the process env, never the current request.
+- `$_SERVER` holds the server env and `[http.pool.env]`, never the current request.
 - `echo` / `header()` outside a streamed callback are dropped — return a `Response`.
 - With `framework.http_cache` on, a `Request` you keep after the response is emptied. Copy what you need first.
 
@@ -229,7 +242,9 @@ Over the limit → `413`.
 - Details go to the Rapira log and Sentry if installed.
 - Over `max_execution_time` or `memory_limit` → `502`; the next request works.
 
-**`max_execution_time` only counts CPU time.** A stalled database or HTTP call keeps the worker busy, and requests queue behind it. Cap it:
+`max_execution_time` counts wall time, `sleep()` and database waits included. To count only CPU time, set `execution_clock = "cpu"` in `[http.pool]`.
+
+**Set a hard limit per request:**
 
 `rapira.toml`
 
@@ -238,9 +253,9 @@ Over the limit → `413`.
 request_terminate_timeout_secs = 60
 ```
 
-Over the limit → Rapira kills and replaces the worker; that client's connection drops.
+Over the limit → `502`; the next request works.
 
-> Uploads of a killed worker stay in `rapira-spool-<pid>` under `[http.uploads]` `dir` until Rapira restarts.
+> Calls blocked in native code (database driver, socket) can keep waiting past the limit, so set socket and database timeouts too. If every worker is still blocked 5 seconds later, Rapira exits with code `124`.
 
 Not covered:
 
@@ -291,6 +306,38 @@ Not covered:
 
 - a connection that dies mid-request in Doctrine — DBAL reconnects on the next query, the failed query isn't retried
 
+## Leak report
+
+Find out what a worker keeps between requests:
+
+`config/packages/rapira.yaml`
+
+```yaml
+rapira:
+    profiling:
+        leak_report:
+            enabled: true
+```
+
+> Off by default. Every count runs a full garbage collection, which stalls that request, so turn it on only while you hunt a leak.
+
+After every `every_requests` requests, each worker collects garbage and counts its live objects per class. Classes that grew in two intervals in a row are logged as a warning, top 20 by growth:
+
+```text
+2026-12-08T11:35:49Z  WARN app: [rapira-symfony] live objects grew in two consecutive intervals of 1000 requests: App\Entity\Product +1000
+```
+
+> The first report can come only after 3 × `every_requests` requests on one app instance. Recycles (`max_requests`, a reload, a crash) start the count over, so keep `max_requests` above that.
+
+Rapira logs only errors by default. Show the warnings:
+
+`rapira.toml`
+
+```toml
+[log.targets]
+app = "warn"
+```
+
 ## Events
 
 | Event | Payload |
@@ -304,6 +351,10 @@ Not covered:
 ## Developing with Symfony and Rapira
 
 Same rules as RoadRunner — see [Developing with Symfony and RoadRunner](https://github.com/FluffyDiscord/roadrunner-symfony-bundle#developing-with-symfony-and-roadrunner): stateless services, static form defaults, lean `User` session serialization.
+
+Workers are threads of one process. They share the PID, `setlocale()` and `umask()`, so a `setlocale()` call in one request changes the locale for requests on every worker.
+
+Each worker serves one request at a time. Rapira can run up to 128 requests per worker on PHP Fibers, but a worker's kernel, services and database connection belong to the request in progress, and PDO blocks the thread. To serve more requests at once, raise `workers`.
 
 ## DDEV add-on
 

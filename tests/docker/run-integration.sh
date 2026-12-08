@@ -46,7 +46,7 @@ if wait_health; then
 
     for _ in 1 2 3; do curl -s -o /dev/null "${BASE}/" || true; done
 
-    codes=""; pids=""
+    codes=""; instances=""
     for _ in $(seq 1 200); do
         resp=$(curl -s -w '\n%{http_code}' "${BASE}/")
         code=$(printf '%s' "$resp" | tail -1)
@@ -54,12 +54,12 @@ if wait_health; then
         # assertion only fails on a real HTTP error, which is what a worker crash produces.
         [ "$code" = "000" ] && code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/")
         codes="${codes}${code} "
-        pids="${pids}$(printf '%s' "$resp" | head -1 | sed -n 's/.*pid=\([0-9]*\).*/\1/p') "
+        instances="${instances}$(printf '%s' "$resp" | head -1 | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p') "
     done
     offending=$(echo "$codes" | tr ' ' '\n' | grep -v '^200$' | grep -v '^$' | sort | uniq -c | tr '\n' ' ')
     [ -z "$offending" ] && ok "200 sequential requests all 200" || bad "non-200 responses: ${offending}"
-    distinct_pids=$(echo "$pids" | tr ' ' '\n' | sort -u | grep -c '[0-9]' || true)
-    [ "$distinct_pids" = "1" ] && ok "served by a single worker pid" || bad "expected 1 worker pid, saw $distinct_pids"
+    distinct_instances=$(echo "$instances" | tr ' ' '\n' | sort -u | grep -c '[0-9a-f]' || true)
+    [ "$distinct_instances" = "1" ] && ok "served by a single app instance" || bad "expected 1 app instance, saw $distinct_instances"
 
     marker=$(curl -s "${BASE}/" | sed -n 's/.*marker=\([^ ]*\).*/\1/p')
     [ "$marker" = "from-env-runtime" ] && ok "docker -e value wins over .env.local.php (EGPCS)" || bad "marker was '$marker', expected from-env-runtime"
@@ -96,13 +96,13 @@ fi
 log "IT-103  throwable after head: worker survives, next request fine"
 start -e RAPIRA_TEST_MARKER=m
 if wait_health; then
-    pid_before=$(curl -s "${BASE}/" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+    instance_before=$(curl -s "${BASE}/" | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p')
     curl -s -o /dev/null "${BASE}/boom-after-head" || true
     sleep 0.3
     after=$(curl -s "${BASE}/")
-    pid_after=$(echo "$after" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+    instance_after=$(echo "$after" | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p')
     echo "$after" | grep -q 'OK marker=' && ok "next request after mid-stream throw is 200" || bad "worker did not recover: $after"
-    [ -n "$pid_before" ] && [ "$pid_before" = "$pid_after" ] && ok "worker pid unchanged ($pid_after)" || bad "pid changed $pid_before -> $pid_after"
+    [ -n "$instance_before" ] && [ "$instance_before" = "$instance_after" ] && ok "app instance unchanged ($instance_after)" || bad "app instance changed $instance_before -> $instance_after"
 else
     bad "container never became healthy"
 fi
@@ -229,6 +229,37 @@ if wait_health; then
     rm -f "$tmp"; docker rm -f "$CID" >/dev/null 2>&1; CID=""
 else
     bad "container never became healthy"
+fi
+
+# ---------------------------------------------------------------------------
+log "IT-110  four worker threads serve in parallel, sessions stay per client"
+start -e RAPIRA_CONFIG=/app/rapira-workers.toml
+if wait_health; then
+    out_dir=$(mktemp -d)
+    t0=$(date +%s)
+    for i in 1 2 3 4; do curl -s -m 30 "${BASE}/slow" > "${out_dir}/slow-$i" & done
+    wait
+    t1=$(date +%s)
+    done_count=$(grep -l 'slow-done' "$out_dir"/slow-* | wc -l)
+    distinct_instances=$(grep -ho 'instance=[0-9a-f]*' "$out_dir"/slow-* | sort -u | wc -l)
+    { [ "$done_count" = "4" ] && [ "$distinct_instances" = "4" ] && [ $((t1 - t0)) -lt 8 ]; } \
+        && ok "4 concurrent 4s requests on 4 app instances took $((t1 - t0))s" \
+        || bad "slow requests: done=$done_count instances=$distinct_instances took $((t1 - t0))s"
+
+    for i in 1 2 3 4 5 6 7 8; do
+        ( curl -s -c "${out_dir}/jar-$i" "${BASE}/session/set/client$i" >/dev/null
+          curl -s -b "${out_dir}/jar-$i" "${BASE}/session/get" > "${out_dir}/session-$i" ) &
+    done
+    wait
+    mismatched=""
+    for i in 1 2 3 4 5 6 7 8; do
+        [ "$(cat "${out_dir}/session-$i")" = "marker:client$i" ] || mismatched="${mismatched} $i"
+    done
+    [ -z "$mismatched" ] && ok "8 concurrent clients each read only their own session" || bad "clients with a wrong session:${mismatched}"
+    rm -rf "${out_dir:?}"
+else
+    bad "multi-worker container never became healthy"
+    docker logs "$CID" 2>&1 | tail -20
 fi
 
 # ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\AppInstance;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -12,6 +13,6 @@ class SlowController
     {
         sleep(4);
 
-        return new Response('slow-done');
+        return new Response('slow-done instance=' . AppInstance::getId());
     }
 }

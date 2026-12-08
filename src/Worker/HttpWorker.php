@@ -52,8 +52,7 @@ class HttpWorker
         ignore_user_abort(true);
         register_shutdown_function($this->removeUploadsOfRequestInFlight(...));
 
-        $pid = getmypid();
-        $this->log(sprintf('rapira dispatcher worker started, pid %d', $pid === false ? 0 : $pid));
+        $this->log('rapira dispatcher worker started');
 
         $this->kernel->boot();
         $this->preloadResponseClasses();
