@@ -7,10 +7,8 @@ use FluffyDiscord\RapiraBundle\Worker\HttpWorker;
 use FluffyDiscord\RapiraBundle\Worker\RapiraDispatcher;
 use Sentry\State\HubInterface as SentryHubInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
 
-use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 return static function (ContainerConfigurator $container): void {
@@ -35,11 +33,8 @@ return static function (ContainerConfigurator $container): void {
         ->public()
         ->args([
             service(KernelInterface::class),
-            service(EventDispatcherInterface::class),
-            param('kernel.debug'),
             service(DispatcherInterface::class),
             service(SymfonyRequestFactoryInterface::class),
-            service('services_resetter')->nullOnInvalid(),
             service(SentryHubInterface::class)->nullOnInvalid(),
         ])
     ;

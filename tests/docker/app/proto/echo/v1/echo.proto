@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package echo.v1;
+
+option php_namespace = "App\\Grpc\\Message";
+option php_metadata_namespace = "App\\Grpc\\Message\\GPBMetadata";
+
+message EchoRequest {
+  string text = 1;
+  int32 count = 2;
+}
+
+message EchoReply {
+  string text = 1;
+  string instance = 2;
+}
+
+service EchoService {
+  rpc Echo(EchoRequest) returns (EchoReply);
+  rpc Count(EchoRequest) returns (stream EchoReply);
+  rpc Fail(EchoRequest) returns (EchoReply);
+  rpc Crash(EchoRequest) returns (EchoReply);
+  rpc CountThenFail(EchoRequest) returns (stream EchoReply);
+  rpc Shout(EchoRequest) returns (EchoReply);
+  rpc Collect(stream EchoRequest) returns (EchoReply);
+}

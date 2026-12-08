@@ -14,7 +14,9 @@ use FluffyDiscord\RapiraBundle\Tests\Double\SingleConnectionRegistry;
 use FluffyDiscord\RapiraBundle\Tests\Double\WorkerKernelInterface;
 use FluffyDiscord\RapiraBundle\Tests\RapiraTestCase;
 use FluffyDiscord\RapiraBundle\Worker\HttpWorker;
+use PHPUnit\Framework\MockObject\Stub;
 use Psr\Log\AbstractLogger;
+use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -93,18 +95,20 @@ class OpenTransactionListenerTest extends RapiraTestCase
     /**
      * @param list<RecordingExchange> $exchanges
      */
-    private function createWorker(WorkerKernelInterface $kernel, array $exchanges, Connection $connection, AbstractLogger $logger): HttpWorker
+    private function createWorker(WorkerKernelInterface&Stub $kernel, array $exchanges, Connection $connection, AbstractLogger $logger): HttpWorker
     {
         $eventDispatcher = new EventDispatcher();
         $eventDispatcher->addListener(WorkerRequestFinishedEvent::class, new OpenTransactionListener(new SingleConnectionRegistry($connection), $logger));
 
+        $container = new Container();
+        $container->set('event_dispatcher', $eventDispatcher);
+        $container->set('services_resetter', new RecordingServicesResetter());
+        $kernel->method('getContainer')->willReturn($container);
+
         return new HttpWorker(
             $kernel,
-            $eventDispatcher,
-            false,
             new ScriptedDispatcher($exchanges),
             new SymfonyRequestFactory('/srv/app/public/index.php', new ScriptedDispatcher([])),
-            new RecordingServicesResetter(),
             null,
         );
     }

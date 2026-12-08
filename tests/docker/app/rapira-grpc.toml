@@ -1,0 +1,13 @@
+[grpc]
+listen = "0.0.0.0:8000"
+descriptor_set = "proto/echo.binpb"
+reflection = true
+
+[grpc.pool]
+entrypoint = "public/index.php"
+mode = "dispatcher"
+workers = 1
+
+[log]
+level = "info"
+format = "plain"

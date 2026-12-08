@@ -2,6 +2,7 @@
 
 namespace FluffyDiscord\RapiraBundle\Profiling;
 
+use FluffyDiscord\RapiraBundle\Event\Grpc\GrpcCallReceivedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestReceivedEvent;
 use Rapira\LogLevel;
 
@@ -23,7 +24,7 @@ class LeakReporter
     {
     }
 
-    public function __invoke(WorkerRequestReceivedEvent $event): void
+    public function __invoke(WorkerRequestReceivedEvent|GrpcCallReceivedEvent $event): void
     {
         $this->requestCount++;
         $isSnapshotDue = $this->requestCount % $this->everyRequests === 0;

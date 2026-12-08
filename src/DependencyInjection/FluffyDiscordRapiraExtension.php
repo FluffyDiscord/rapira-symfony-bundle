@@ -2,8 +2,11 @@
 
 namespace FluffyDiscord\RapiraBundle\DependencyInjection;
 
+use FluffyDiscord\RapiraBundle\Attribute\AsGrpcService;
+use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\GrpcHandlerPass;
 use FluffyDiscord\RapiraBundle\Doctrine\DoctrinePreconnectListener;
 use FluffyDiscord\RapiraBundle\Doctrine\OpenTransactionListener;
+use FluffyDiscord\RapiraBundle\Event\Grpc\GrpcCallReceivedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerBootingEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFailedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFinishedEvent;
@@ -24,8 +27,10 @@ use FluffyDiscord\RapiraBundle\Warmup\WarmupManifestRecorder;
 use FluffyDiscord\RapiraBundle\Warmup\WarmupManifestStorage;
 use FluffyDiscord\RapiraBundle\Warmup\WorkerWarmerInterface;
 use FluffyDiscord\RapiraBundle\Warmup\WorkerWarmupRunner;
+use Google\Protobuf\Internal\Message;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
@@ -53,6 +58,14 @@ class FluffyDiscordRapiraExtension extends Extension
 
         $loader = new PhpFileLoader($container, new FileLocator(__DIR__ . '/../../config'));
         $loader->load('services.php');
+
+        $isProtobufAvailable = ContainerBuilder::willBeAvailable('google/protobuf', Message::class, ['fluffydiscord/rapira-symfony-bundle']);
+        if ($isProtobufAvailable) {
+            $loader->load('grpc.php');
+            $container->registerAttributeForAutoconfiguration(AsGrpcService::class, static function (ChildDefinition $definition, AsGrpcService $attribute): void {
+                $definition->addTag(GrpcHandlerPass::SERVICE_TAG, [GrpcHandlerPass::SERVICE_NAME_ATTRIBUTE => $attribute->name]);
+            });
+        }
 
         if ($config['warmup']['enabled']) {
             $this->registerWarmup($container, $config['warmup']);
@@ -216,6 +229,7 @@ class FluffyDiscordRapiraExtension extends Extension
         ]);
         $definition->addTag('kernel.event_listener', ['event' => WorkerBootingEvent::class, 'method' => '__invoke']);
         $definition->addTag('kernel.event_listener', ['event' => WorkerRequestReceivedEvent::class, 'method' => 'onRequestReceived']);
+        $definition->addTag('kernel.event_listener', ['event' => GrpcCallReceivedEvent::class, 'method' => 'onRequestReceived']);
         $container->setDefinition(DoctrinePreconnectListener::class, $definition);
     }
 
@@ -242,6 +256,7 @@ class FluffyDiscordRapiraExtension extends Extension
     {
         $definition = new Definition(LeakReporter::class, [$everyRequests]);
         $definition->addTag('kernel.event_listener', ['event' => WorkerRequestReceivedEvent::class, 'method' => '__invoke', 'priority' => 8]);
+        $definition->addTag('kernel.event_listener', ['event' => GrpcCallReceivedEvent::class, 'method' => '__invoke', 'priority' => 8]);
         $container->setDefinition(LeakReporter::class, $definition);
     }
 

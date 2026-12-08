@@ -21,6 +21,16 @@ RUN build-php.sh "${PHP_URL}" "${PHP_SHA256}" \
         --enable-zts --disable-zend-signals --enable-embed=shared --enable-opcache \
         --enable-pcntl --with-pcre-jit --with-pdo-pgsql --with-pdo-mysql
 
+# --- Generate the test app's protobuf message classes and descriptor set ---
+FROM ${DEBIAN_IMAGE} AS proto-build
+
+RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY tests/docker/app/proto /proto
+RUN mkdir /out \
+    && protoc --php_out=/out --include_imports --descriptor_set_out=/out/echo.binpb -I /proto /proto/echo/v1/echo.proto
+
 # --- Assemble the runtime with the Rapira binary and the app ---
 FROM ${DEBIAN_IMAGE} AS runtime
 
@@ -41,6 +51,8 @@ COPY composer.json /bundle/composer.json
 COPY src /bundle/src
 COPY config /bundle/config
 COPY tests/docker/app /app
+COPY --from=proto-build /out/App/Grpc/Message /app/src/Grpc/Message
+COPY --from=proto-build /out/echo.binpb /app/proto/echo.binpb
 
 WORKDIR /app
 RUN composer install --no-interaction --no-progress --no-dev \

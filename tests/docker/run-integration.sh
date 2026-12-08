@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# End-to-end integration tests (IT-101..IT-109) for the Rapira bundle. Builds the integration
-# image, then drives the real Rapira binary over HTTP and asserts behaviour. Requires docker,
-# curl and python3 on the host; the code under test runs entirely inside the container.
+# End-to-end integration tests (IT-101..IT-111) for the Rapira bundle. Builds the integration
+# image, then drives the real Rapira binary over HTTP and gRPC and asserts behaviour. Requires
+# docker, curl and python3 on the host; the code under test runs entirely inside the container,
+# and grpcurl runs from its own image.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -59,7 +60,7 @@ if wait_health; then
     offending=$(echo "$codes" | tr ' ' '\n' | grep -v '^200$' | grep -v '^$' | sort | uniq -c | tr '\n' ' ')
     [ -z "$offending" ] && ok "200 sequential requests all 200" || bad "non-200 responses: ${offending}"
     distinct_instances=$(echo "$instances" | tr ' ' '\n' | sort -u | grep -c '[0-9a-f]' || true)
-    [ "$distinct_instances" = "1" ] && ok "served by a single app instance" || bad "expected 1 app instance, saw $distinct_instances"
+    [ "$distinct_instances" = "1" ] && ok "served by one app instance" || bad "expected 1 app instance, saw $distinct_instances"
 
     marker=$(curl -s "${BASE}/" | sed -n 's/.*marker=\([^ ]*\).*/\1/p')
     [ "$marker" = "from-env-runtime" ] && ok "docker -e value wins over .env.local.php (EGPCS)" || bad "marker was '$marker', expected from-env-runtime"
@@ -102,7 +103,7 @@ if wait_health; then
     after=$(curl -s "${BASE}/")
     instance_after=$(echo "$after" | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p')
     echo "$after" | grep -q 'OK marker=' && ok "next request after mid-stream throw is 200" || bad "worker did not recover: $after"
-    [ -n "$instance_before" ] && [ "$instance_before" = "$instance_after" ] && ok "app instance unchanged ($instance_after)" || bad "app instance changed $instance_before -> $instance_after"
+    [ -n "$instance_before" ] && [ "$instance_before" = "$instance_after" ] && ok "the worker caught the throw itself: app instance unchanged ($instance_after)" || bad "app instance changed $instance_before -> $instance_after: the throw escaped to the host"
 else
     bad "container never became healthy"
 fi
@@ -444,6 +445,75 @@ db_suite pgsql db "$PG_DATABASE_URL" "$PG_SESSION_DSN"
 db_suite mariadb db "$MARIA_DATABASE_URL" "$MARIA_SESSION_DSN"
 db_suite pgsql db_advisory "$PG_DATABASE_URL" "$PG_SESSION_DSN"
 db_suite mariadb db_advisory "$MARIA_DATABASE_URL" "$MARIA_SESSION_DSN"
+
+# ---------------------------------------------------------------------------
+# IT-111: the gRPC pool. grpcurl joins the Rapira container's network namespace and reads the
+# schema through reflection, so it needs no proto files.
+GRPCURL_IMAGE="fullstorydev/grpcurl:v1.9.3@sha256:085e183ca334eb4e81ca81ee12cbb2b2737505d1d77f5e33dabc5d066593d998"
+
+grpcurl_run() { docker run --rm --network "container:${CID}" "$GRPCURL_IMAGE" -plaintext "$@" 2>&1; }
+grpc_call()   { grpcurl_run -d "$2" 127.0.0.1:8000 "echo.v1.EchoService/$1"; }
+reply_texts() { printf '%s\n' "$1" | sed -n 's/^  "text": "\([^"]*\)",*$/\1/p' | paste -sd ' ' -; }
+reply_instances() { printf '%s\n' "$1" | sed -n 's/^  "instance": "\([0-9a-f]*\)"$/\1/p' | paste -sd ' ' -; }
+status_code() { printf '%s\n' "$1" | sed -n 's/^  Code: //p'; }
+
+wait_grpc() {
+    for _ in $(seq 1 40); do
+        grpcurl_run 127.0.0.1:8000 list | grep -q '^echo.v1.EchoService$' && return 0
+        sleep 0.25
+    done
+    return 1
+}
+
+log "IT-111  gRPC pool: unary, server streaming, error statuses, one worker across calls"
+start -e RAPIRA_CONFIG=/app/rapira-grpc.toml
+if wait_grpc; then
+    resp=$(grpc_call Echo '{"text":"hello"}')
+    [ "$(reply_texts "$resp")" = "hello" ] && [ -z "$(status_code "$resp")" ] && ok "unary Echo returns the text" || bad "Echo answered: $resp"
+
+    grep -q 'rapira grpc worker started' <(docker logs "$CID" 2>&1) && ok "logged grpc worker start" || bad "no grpc worker-start log line"
+
+    resp=$(grpc_call Count '{"count":5}')
+    [ "$(reply_texts "$resp")" = "1 2 3 4 5" ] && [ -z "$(status_code "$resp")" ] && ok "Count 5 arrives as 5 messages, then OK" || bad "Count answered: $resp"
+
+    resp=$(grpc_call Fail '{"text":"x"}')
+    [ "$(status_code "$resp")" = "NotFound" ] && ok "GrpcException(NotFound) arrives as NotFound" || bad "Fail answered: $resp"
+
+    resp=$(grpc_call Crash '{"text":"x"}')
+    after=$(grpc_call Echo '{"text":"after-crash"}')
+    instance_after=$(reply_instances "$after")
+    worker_starts=$(docker logs "$CID" 2>&1 | grep -c 'rapira grpc worker started' || true)
+    [ "$(status_code "$resp")" = "Internal" ] && ok "crashing handler arrives as Internal" || bad "Crash answered: $resp"
+    [ "$(reply_texts "$after")" = "after-crash" ] && ok "the call after the crash succeeds" || bad "after the crash: $after"
+    [ "$worker_starts" = "1" ] && ok "the worker caught the crash itself: one worker start across the crash" || bad "the worker script started ${worker_starts} times: the crash escaped to the host"
+
+    resp=$(grpc_call CountThenFail '{"text":"x"}')
+    [ "$(reply_texts "$resp")" = "1 2" ] && [ "$(status_code "$resp")" = "Aborted" ] && ok "CountThenFail arrives as 2 messages, then Aborted" || bad "CountThenFail answered: $resp"
+
+    resp=$(grpc_call Shout '{"text":"x"}')
+    [ "$(status_code "$resp")" = "Unimplemented" ] && ok "RPC without a PHP handler arrives as Unimplemented" || bad "Shout answered: $resp"
+
+    # Tripwire, not coverage: Rapira 0.11.0 answers request streams itself, before PHP runs.
+    # When this fails, Rapira serves them: assert Collect's real reply instead.
+    resp=$(grpc_call Collect '{"text":"a"} {"text":"b"}')
+    { [ "$(status_code "$resp")" = "Unimplemented" ] && printf '%s' "$resp" | grep -q 'method not found: echo.v1.EchoService/Collect'; } \
+        && ok "Rapira 0.11.0 answers the client-streaming Collect with Unimplemented" \
+        || bad "Collect answered (Rapira may serve request streams now): $resp"
+
+    succeeded=0; instances="${instance_after} "
+    for i in $(seq 1 50); do
+        resp=$(grpc_call Echo "{\"text\":\"call-${i}\"}")
+        [ "$(reply_texts "$resp")" = "call-${i}" ] && succeeded=$((succeeded + 1))
+        instances="${instances}$(reply_instances "$resp") "
+    done
+    [ "$succeeded" = "50" ] && ok "50 sequential unary calls all succeed" || bad "only $succeeded of 50 unary calls succeeded"
+    distinct_instances=$(echo "$instances" | tr ' ' '\n' | sort -u | grep -c '[0-9a-f]' || true)
+    [ "$distinct_instances" = "1" ] && ok "served by one app instance" || bad "expected 1 app instance, saw $distinct_instances"
+else
+    bad "grpc container never answered reflection"
+    docker logs "$CID" 2>&1 | tail -20
+fi
+cleanup
 
 # ---------------------------------------------------------------------------
 log "Integration summary: ${PASS} passed, ${FAIL} failed"

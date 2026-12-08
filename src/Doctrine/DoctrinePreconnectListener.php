@@ -4,6 +4,7 @@ namespace FluffyDiscord\RapiraBundle\Doctrine;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ConnectionRegistry;
+use FluffyDiscord\RapiraBundle\Event\Grpc\GrpcCallReceivedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerBootingEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestReceivedEvent;
 use Psr\Log\LoggerInterface;
@@ -24,7 +25,7 @@ readonly class DoctrinePreconnectListener
         }
     }
 
-    public function onRequestReceived(WorkerRequestReceivedEvent $event): void
+    public function onRequestReceived(WorkerRequestReceivedEvent|GrpcCallReceivedEvent $event): void
     {
         foreach ($this->getServerDatabaseConnections() as $name => $connection) {
             $isConnected = $connection->isConnected();

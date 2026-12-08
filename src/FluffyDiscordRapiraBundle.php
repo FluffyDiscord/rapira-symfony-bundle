@@ -2,6 +2,7 @@
 
 namespace FluffyDiscord\RapiraBundle;
 
+use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\GrpcHandlerPass;
 use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\ReconnectingSessionHandlerPass;
 use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\ResettableHttpCacheStorePass;
 use FluffyDiscord\RapiraBundle\DependencyInjection\FluffyDiscordRapiraExtension;
@@ -15,6 +16,7 @@ class FluffyDiscordRapiraBundle extends Bundle
     {
         parent::build($container);
 
+        $container->addCompilerPass(new GrpcHandlerPass());
         $container->addCompilerPass(new ReconnectingSessionHandlerPass());
         $container->addCompilerPass(new ResettableHttpCacheStorePass());
     }
