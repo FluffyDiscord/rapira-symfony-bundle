@@ -10,8 +10,8 @@ ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:f6b08b09a05725f9431502d3b5714f5c4576e
 # --- Build the PHP embed library + CLI from source ---
 FROM ${DEBIAN_IMAGE} AS php-build
 
-ARG PHP_URL=https://downloads.php.net/~daniels/php-8.5.14RC1.tar.gz
-ARG PHP_SHA256=a9964e5fbd0e0ae9d3824d3b3eacd81a48ab39b187970c55c2a33bdf707b8e60
+ARG PHP_URL=https://www.php.net/distributions/php-8.5.14.tar.gz
+ARG PHP_SHA256=d8dc44125cc86137dbd5d8fa15852ecf319705c07d67ee8068656ee385742ca1
 
 RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev \
     && rm -rf /var/lib/apt/lists/*

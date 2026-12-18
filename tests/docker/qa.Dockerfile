@@ -6,8 +6,8 @@
 
 FROM debian:trixie-slim@sha256:f6b08b09a05725f9431502d3b5714f5c4576e82c1a84fa1debe0c24a7e0c3ec4
 
-ARG PHP_URL=https://downloads.php.net/~calvinb/php-8.4.29RC1.tar.gz
-ARG PHP_SHA256=2650573acb6e48bdf4889d9020c457d54c0ff6c09a5a3b4a98c19d7dd4fd2fb3
+ARG PHP_URL=https://www.php.net/distributions/php-8.4.29.tar.gz
+ARG PHP_SHA256=af98d3953944696a41a2264fbea8551170ebbcc933527dc846d93ff17849097a
 
 RUN apt-get update && apt-get install -y --no-install-recommends git unzip libzip-dev libsodium-dev \
     && rm -rf /var/lib/apt/lists/*
