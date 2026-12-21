@@ -22,6 +22,7 @@ use Rapira\Grpc\StatusCode;
 use Rapira\Grpc\StreamingRequest;
 use Rapira\Grpc\StreamingResponder;
 use Rapira\Grpc\UnaryCall;
+use Rapira\Http\Exchange;
 use Rapira\LogLevel;
 use Sentry\State\HubInterface as SentryHubInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
@@ -58,6 +59,16 @@ class GrpcWorker extends AbstractWorker
             // Work::__destruct can fail a call we never finalized.
             unset($call);
         }
+    }
+
+    public function serveOnce(Exchange|UnaryCall|ServerStreamingCall|ClientStreamingCall|BidiStreamingCall $unit): void
+    {
+        assert(!$unit instanceof Exchange);
+
+        $this->kernel->boot();
+        $this->getEventDispatcher()->dispatch(new WorkerBootingEvent());
+
+        $this->handleCall($unit);
     }
 
     private function handleCall(UnaryCall|ServerStreamingCall|ClientStreamingCall|BidiStreamingCall $call): void

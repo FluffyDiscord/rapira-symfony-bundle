@@ -2,10 +2,21 @@
 
 namespace FluffyDiscord\RapiraBundle\Runtime;
 
+use FluffyDiscord\RapiraBundle\ErrorHandler\DebugErrorPage;
 use FluffyDiscord\RapiraBundle\Worker\AbstractWorker;
 use FluffyDiscord\RapiraBundle\Worker\GrpcWorker;
 use FluffyDiscord\RapiraBundle\Worker\HttpWorker;
+use Rapira\Exception\ClosedException;
+use Rapira\Grpc\BidiStreamingCall;
+use Rapira\Grpc\ClientStreamingCall;
 use Rapira\Grpc\GrpcDispatcher;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\Status;
+use Rapira\Grpc\StatusCode;
+use Rapira\Grpc\UnaryCall;
+use Rapira\Http\Exchange;
+use Rapira\Http\HttpDispatcher;
+use Rapira\LogLevel;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Runtime\RunnerInterface;
 
@@ -21,17 +32,65 @@ readonly class Runner implements RunnerInterface
     {
         $this->setWorkerRuntimeMode();
 
-        $this->kernel->boot();
+        $dispatcher = \Rapira\get_dispatcher();
+        assert($dispatcher instanceof HttpDispatcher || $dispatcher instanceof GrpcDispatcher);
 
-        $worker = $this->getWorker();
-        $worker->start();
+        $isDebug = $this->kernel->isDebug();
+        if ($isDebug) {
+            $this->serveOneUnit($dispatcher);
+
+            return 0;
+        }
+
+        $this->kernel->boot();
+        $this->getWorker($dispatcher)->start();
 
         return 0;
     }
 
-    private function getWorker(): AbstractWorker
+    /**
+     * @invariant The unit arrives before the kernel boots, so the app always runs the code on disk. Rapira then starts
+     *            a new app instance for the next unit.
+     */
+    private function serveOneUnit(HttpDispatcher|GrpcDispatcher $dispatcher): void
     {
-        $dispatcher = \Rapira\get_dispatcher();
+        // @mago-expect lint:no-ini-set
+        ini_set('opcache.revalidate_freq', '0');
+
+        try {
+            $unit = $dispatcher->receive();
+        } catch (ClosedException) {
+            return;
+        }
+
+        try {
+            $this->kernel->boot();
+            $worker = $this->getWorker($dispatcher);
+        } catch (\Throwable $throwable) {
+            $this->answerBootFailure($unit, $throwable);
+
+            return;
+        }
+
+        $worker->serveOnce($unit);
+    }
+
+    private function answerBootFailure(Exchange|UnaryCall|ServerStreamingCall|ClientStreamingCall|BidiStreamingCall $unit, \Throwable $throwable): void
+    {
+        \Rapira\log('[rapira-symfony] ' . (string) $throwable, LogLevel::Error);
+
+        if (!$unit instanceof Exchange) {
+            $unit->fail(new Status(StatusCode::Internal, $throwable->getMessage()));
+
+            return;
+        }
+
+        $unit->writeHead(500, ['content-type' => ['text/html; charset=utf-8']]);
+        $unit->writeBody(DebugErrorPage::render($throwable), true);
+    }
+
+    private function getWorker(HttpDispatcher|GrpcDispatcher $dispatcher): AbstractWorker
+    {
         $workerClass = $dispatcher instanceof GrpcDispatcher ? GrpcWorker::class : HttpWorker::class;
 
         $container = $this->kernel->getContainer();

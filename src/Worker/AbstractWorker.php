@@ -4,6 +4,11 @@ namespace FluffyDiscord\RapiraBundle\Worker;
 
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFinishedEvent;
 use Rapira\Exception\RapiraThrowable;
+use Rapira\Grpc\BidiStreamingCall;
+use Rapira\Grpc\ClientStreamingCall;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\UnaryCall;
+use Rapira\Http\Exchange;
 use Rapira\Http\Request as RapiraRequest;
 use Rapira\LogLevel;
 use Sentry\State\HubInterface as SentryHubInterface;
@@ -28,6 +33,11 @@ abstract class AbstractWorker
     }
 
     abstract public function start(): void;
+
+    /**
+     * Boots the app for one unit that already arrived, so it runs the code on disk.
+     */
+    abstract public function serveOnce(Exchange|UnaryCall|ServerStreamingCall|ClientStreamingCall|BidiStreamingCall $unit): void;
 
     protected function beginUnitOfWork(): void
     {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end integration tests (IT-101..IT-111) for the Rapira bundle. Builds the integration
+# End-to-end integration tests (IT-101..IT-112) for the Rapira bundle. Builds the integration
 # image, then drives the real Rapira binary over HTTP and gRPC and asserts behaviour. Requires
 # docker, curl and python3 on the host; the code under test runs entirely inside the container,
 # and grpcurl runs from its own image.
@@ -511,6 +511,52 @@ if wait_grpc; then
     [ "$distinct_instances" = "1" ] && ok "served by one app instance" || bad "expected 1 app instance, saw $distinct_instances"
 else
     bad "grpc container never answered reflection"
+    docker logs "$CID" 2>&1 | tail -20
+fi
+cleanup
+
+# ---------------------------------------------------------------------------
+log "IT-112  debug: every request and call runs the code on disk, a broken container is reported and recovers"
+# Symfony compares file times by the second: an edit in the second of the last container build goes unseen.
+edit_app() { sleep 1.1; docker exec "$CID" sed -i "$2" "/app/$1"; }
+start -e APP_ENV=dev -e APP_DEBUG=1 -e RAPIRA_TEST_MARKER=dev -e RAPIRA_CONFIG=/app/rapira-workers.toml
+if wait_health; then
+    instances=""
+    for _ in 1 2 3 4 5 6; do instances="${instances}$(curl -s "${BASE}/" | sed -n 's/.*instance=\([0-9a-f]*\).*/\1/p') "; done
+    distinct_instances=$(echo "$instances" | tr ' ' '\n' | sort -u | grep -c '[0-9a-f]' || true)
+    [ "$distinct_instances" = "6" ] && ok "6 requests, 6 app instances" || bad "expected 6 app instances, saw $distinct_instances"
+
+    edit_app src/Controller/HomeController.php "s/'OK marker='/'EDITED marker='/"
+    edited=0
+    for _ in 1 2 3 4 5 6 7 8; do curl -s "${BASE}/" | grep -q '^EDITED' && edited=$((edited + 1)); done
+    [ "$edited" = "8" ] && ok "a changed controller answers all 8 next requests" || bad "only $edited of 8 requests ran the changed controller"
+
+    edit_app config/services.php 's/->autoconfigure();/->autoconfigure()->broken();/'
+    resp=$(curl -s -w '\n%{http_code}' "${BASE}/")
+    [ "$(printf '%s' "$resp" | tail -1)" = "500" ] && printf '%s' "$resp" | grep -q 'broken' && ok "a broken container answers 500 and names the error" || bad "broken container answered: $(printf '%s' "$resp" | tail -c 200)"
+    edit_app config/services.php 's/->broken()//'
+    curl -s "${BASE}/" | grep -q '^EDITED' && ok "the next request works once the container is fixed" || bad "no recovery after the fix"
+else
+    bad "debug container never became healthy"
+    docker logs "$CID" 2>&1 | tail -20
+fi
+
+start -e APP_ENV=dev -e APP_DEBUG=1 -e RAPIRA_CONFIG=/app/rapira-grpc.toml
+if wait_grpc; then
+    grpc_call Echo '{"text":"before"}' >/dev/null
+    edit_app src/Grpc/EchoService.php 's/reply(\$request->getText())/reply("edited " . $request->getText())/'
+    first=$(reply_texts "$(grpc_call Echo '{"text":"one"}')")
+    second=$(reply_texts "$(grpc_call Echo '{"text":"two"}')")
+    [ "$first" = "edited one" ] && [ "$second" = "edited two" ] && ok "a changed gRPC service answers the next calls" || bad "after the edit: '$first' '$second'"
+
+    resp=$(grpc_call Count '{"count":3}')
+    [ "$(reply_texts "$resp")" = "1 2 3" ] && ok "a stream still arrives whole" || bad "Count answered: $resp"
+
+    edit_app config/services.php 's/->autoconfigure();/->autoconfigure()->broken();/'
+    resp=$(grpc_call Echo '{"text":"x"}')
+    [ "$(status_code "$resp")" = "Internal" ] && printf '%s' "$resp" | grep -q 'broken' && ok "a broken container arrives as Internal and names the error" || bad "broken container answered: $resp"
+else
+    bad "debug grpc container never answered reflection"
     docker logs "$CID" 2>&1 | tail -20
 fi
 cleanup

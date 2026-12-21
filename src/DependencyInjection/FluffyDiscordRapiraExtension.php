@@ -67,7 +67,9 @@ class FluffyDiscordRapiraExtension extends Extension
             });
         }
 
-        if ($config['warmup']['enabled']) {
+        // with debug on, an app instance serves one request, so warming it up only adds to that request
+        $isDebug = $container->getParameter('kernel.debug') === true;
+        if ($config['warmup']['enabled'] && !$isDebug) {
             $this->registerWarmup($container, $config['warmup']);
         }
 

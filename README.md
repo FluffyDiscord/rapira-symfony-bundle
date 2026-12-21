@@ -90,28 +90,14 @@ Full sample: [`rapira.toml`](rapira.toml).
 
 ### dev vs prod
 
-|      | `mode`       | Code changes                  |
-| ---- | ------------ | ----------------------------- |
-| dev  | `classic`    | picked up on the next request |
-| prod | `dispatcher` | restart Rapira                |
+Use the same `rapira.toml` for both. `kernel.debug` decides:
 
-`rapira.dev.toml`:
+| `kernel.debug` | App | Code changes |
+|---|---|---|
+| on (dev) | booted for each request or gRPC call, after it arrives | picked up on the next request or call |
+| off (prod) | stays in memory | restart Rapira |
 
-```toml
-[http]
-listen = "0.0.0.0:8000"
-
-[http.pool]
-entrypoint = "public/index.php"
-mode = "classic"
-workers = 2
-```
-
-```shell
-rapira serve rapira.dev.toml
-```
-
-> Leave out `[http.uploads]` here. Rapira won't start with it outside `dispatcher` mode.
+> Some files load before the request arrives: `.env`, `src/Kernel.php`, `public/index.php` and Composer's autoloader. Restart Rapira after you change them.
 
 ## Configuration
 
@@ -144,7 +130,7 @@ rapira:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `warmup.enabled` | `true` | Master switch for the warmers and the recorder. See [Worker warmup](#worker-warmup). |
+| `warmup.enabled` | `true` | Master switch for the warmers and the recorder. Always off with `kernel.debug` on. See [Worker warmup](#worker-warmup). |
 | `warmup.learn` | `true` | Record which classes and cache files real responses load, replay them at every later worker boot. |
 | `warmup.learn_requests` | `30` | Stop recording after this many responses per worker. |
 | `warmup.manifest_path` | `null` | `null` = `<kernel.cache_dir>/rapira/warmup.manifest.json`. Point outside the cache dir to keep learning across deploys. |
@@ -164,7 +150,7 @@ The bundle warms during worker boot, before Rapira sends the first request. Zero
 1. **Generic warmers** — router, Doctrine metadata, event listeners, form types, Twig runtimes, container preload class list. Missing dependencies are skipped.
 2. **Learned manifest** — workers record what real traffic loads; every next worker replays it at boot. Invalidated when the container is rebuilt.
 
-`dispatcher` mode only — the runtime sets `APP_RUNTIME_MODE=web=1&worker=1`, whatever `.env` says. `classic` mode keeps nothing warm, so warmup switches itself off.
+`dispatcher` mode with `kernel.debug` off only — the runtime sets `APP_RUNTIME_MODE=web=1&worker=1`, whatever `.env` says. `classic` mode keeps nothing warm, so warmup switches itself off.
 
 All workers share one OPcache, so `opcache.memory_consumption` counts once, not per worker.
 

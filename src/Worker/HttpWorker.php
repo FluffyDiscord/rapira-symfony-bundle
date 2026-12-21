@@ -6,16 +6,20 @@ use FluffyDiscord\RapiraBundle\Event\Worker\WorkerBootingEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFailedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestReceivedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerResponseSentEvent;
+use FluffyDiscord\RapiraBundle\ErrorHandler\DebugErrorPage;
 use FluffyDiscord\RapiraBundle\ErrorHandler\MinimalErrorPage;
 use FluffyDiscord\RapiraBundle\Factory\SymfonyRequestFactoryInterface;
 use FluffyDiscord\RapiraBundle\Writer\BinaryFileResponseWriter;
 use FluffyDiscord\RapiraBundle\Writer\ResponseWriter;
 use Rapira\Exception\RapiraThrowable;
+use Rapira\Grpc\BidiStreamingCall;
+use Rapira\Grpc\ClientStreamingCall;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\UnaryCall;
 use Rapira\Http\Exchange;
 use Sentry\State\HubInterface as SentryHubInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\ErrorHandler\ErrorHandler;
-use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Exception\SessionNotFoundException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -43,15 +47,9 @@ class HttpWorker extends AbstractWorker
 
     public function start(): void
     {
-        ignore_user_abort(true);
-        register_shutdown_function($this->removeUploadsOfRequestInFlight(...));
-
         $this->log('rapira dispatcher worker started');
 
-        $this->kernel->boot();
-        $this->preloadResponseClasses();
-
-        $this->getEventDispatcher()->dispatch(new WorkerBootingEvent());
+        $this->prepare();
 
         while (true) {
             $exchange = $this->dispatcher->receive();
@@ -65,6 +63,25 @@ class HttpWorker extends AbstractWorker
             // Work::__destruct can fail an exchange we never finalized.
             unset($exchange);
         }
+    }
+
+    public function serveOnce(Exchange|UnaryCall|ServerStreamingCall|ClientStreamingCall|BidiStreamingCall $unit): void
+    {
+        assert($unit instanceof Exchange);
+
+        $this->prepare();
+        $this->handleExchange($unit);
+    }
+
+    private function prepare(): void
+    {
+        ignore_user_abort(true);
+        register_shutdown_function($this->removeUploadsOfRequestInFlight(...));
+
+        $this->kernel->boot();
+        $this->preloadResponseClasses();
+
+        $this->getEventDispatcher()->dispatch(new WorkerBootingEvent());
     }
 
     // @mago-expect lint:halstead
@@ -219,9 +236,7 @@ class HttpWorker extends AbstractWorker
         try {
             $isDebug = $this->kernel->isDebug();
             if ($isDebug) {
-                $renderer = new HtmlErrorRenderer(true);
-                $flattened = $renderer->render($throwable);
-                $html = $flattened->getAsString();
+                $html = DebugErrorPage::render($throwable);
                 $exchange->writeHead(500, ['content-type' => ['text/html; charset=utf-8']]);
                 $exchange->writeBody($html, true);
 
