@@ -19,13 +19,13 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\DependencyInjection\Container;
-use Symfony\Component\DependencyInjection\ServicesResetterInterface;
 use Symfony\Component\ErrorHandler\ErrorHandler;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\EventListener\DebugHandlersListener;
 use Symfony\Component\HttpKernel\EventListener\SessionListener;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\Kernel;
+use Symfony\Contracts\Service\ResetInterface;
 
 class HttpWorkerTest extends RapiraTestCase
 {
@@ -278,8 +278,8 @@ class HttpWorkerTest extends RapiraTestCase
      * The services the worker reads from the kernel's container.
      */
     private function createContainer(
-        ServicesResetterInterface $servicesResetter = new RecordingServicesResetter(),
-        EventDispatcher           $eventDispatcher = new EventDispatcher(),
+        ResetInterface  $servicesResetter = new RecordingServicesResetter(),
+        EventDispatcher $eventDispatcher = new EventDispatcher(),
     ): Container
     {
         $container = new Container();

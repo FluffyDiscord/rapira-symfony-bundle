@@ -2,10 +2,10 @@
 
 use FluffyDiscord\RapiraBundle\Factory\SymfonyRequestFactory;
 use FluffyDiscord\RapiraBundle\Factory\SymfonyRequestFactoryInterface;
+use FluffyDiscord\RapiraBundle\Sentry\SentryInterface;
 use FluffyDiscord\RapiraBundle\Worker\DispatcherInterface;
 use FluffyDiscord\RapiraBundle\Worker\HttpWorker;
 use FluffyDiscord\RapiraBundle\Worker\RapiraDispatcher;
-use Sentry\State\HubInterface as SentryHubInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\KernelInterface;
 
@@ -35,7 +35,7 @@ return static function (ContainerConfigurator $container): void {
             service(KernelInterface::class),
             service(DispatcherInterface::class),
             service(SymfonyRequestFactoryInterface::class),
-            service(SentryHubInterface::class)->nullOnInvalid(),
+            service(SentryInterface::class)->nullOnInvalid(),
         ])
     ;
 };

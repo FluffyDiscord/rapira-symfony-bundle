@@ -9,6 +9,7 @@ use FluffyDiscord\RapiraBundle\Event\Worker\WorkerResponseSentEvent;
 use FluffyDiscord\RapiraBundle\ErrorHandler\DebugErrorPage;
 use FluffyDiscord\RapiraBundle\ErrorHandler\MinimalErrorPage;
 use FluffyDiscord\RapiraBundle\Factory\SymfonyRequestFactoryInterface;
+use FluffyDiscord\RapiraBundle\Sentry\SentryInterface;
 use FluffyDiscord\RapiraBundle\Writer\BinaryFileResponseWriter;
 use FluffyDiscord\RapiraBundle\Writer\ResponseWriter;
 use Rapira\Exception\RapiraThrowable;
@@ -17,7 +18,6 @@ use Rapira\Grpc\ClientStreamingCall;
 use Rapira\Grpc\ServerStreamingCall;
 use Rapira\Grpc\UnaryCall;
 use Rapira\Http\Exchange;
-use Sentry\State\HubInterface as SentryHubInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\ErrorHandler\ErrorHandler;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -39,10 +39,10 @@ class HttpWorker extends AbstractWorker
         KernelInterface                                 $kernel,
         private readonly DispatcherInterface            $dispatcher,
         private readonly SymfonyRequestFactoryInterface $requestFactory,
-        ?SentryHubInterface                             $sentryHub,
+        ?SentryInterface                                $sentry,
     )
     {
-        parent::__construct($kernel, $sentryHub);
+        parent::__construct($kernel, $sentry);
     }
 
     public function start(): void
@@ -120,7 +120,7 @@ class HttpWorker extends AbstractWorker
                 $this->getEventDispatcher()->dispatch(new WorkerRequestFailedEvent($rapiraRequest, $throwable));
             }
 
-            $this->sentryHub?->captureException($throwable);
+            $this->sentry?->captureException($throwable);
             $this->log((string) $throwable);
 
             $headAlreadyWritten = $writer?->isHeadWritten() ?? false;

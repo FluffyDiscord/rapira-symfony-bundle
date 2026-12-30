@@ -27,8 +27,8 @@ use Rapira\Grpc\ClientStreamingCall;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
-use Symfony\Component\DependencyInjection\ServicesResetterInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Contracts\Service\ResetInterface;
 
 class GrpcWorkerTest extends TestCase
 {
@@ -384,8 +384,8 @@ class GrpcWorkerTest extends TestCase
      * resetter and the gRPC handler locator GrpcHandlerPass builds around the container's EchoService.
      */
     private function createContainer(
-        EventDispatcher           $eventDispatcher = new EventDispatcher(),
-        ServicesResetterInterface $servicesResetter = new RecordingServicesResetter(),
+        EventDispatcher $eventDispatcher = new EventDispatcher(),
+        ResetInterface  $servicesResetter = new RecordingServicesResetter(),
     ): Container
     {
         $container = $this->createGrpcContainerBuilder();

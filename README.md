@@ -258,7 +258,7 @@ Not covered:
 composer require sentry/sentry-symfony
 ```
 
-Configure as usual.
+Configure as usual. Versions 5 and 6 work.
 
 ## Database connections
 

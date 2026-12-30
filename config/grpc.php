@@ -1,9 +1,9 @@
 <?php
 
+use FluffyDiscord\RapiraBundle\Sentry\SentryInterface;
 use FluffyDiscord\RapiraBundle\Worker\GrpcDispatcherInterface;
 use FluffyDiscord\RapiraBundle\Worker\GrpcWorker;
 use FluffyDiscord\RapiraBundle\Worker\RapiraGrpcDispatcher;
-use Sentry\State\HubInterface as SentryHubInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\KernelInterface;
 
@@ -23,7 +23,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service(KernelInterface::class),
             service(GrpcDispatcherInterface::class),
-            service(SentryHubInterface::class)->nullOnInvalid(),
+            service(SentryInterface::class)->nullOnInvalid(),
         ])
     ;
 };

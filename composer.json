@@ -30,7 +30,7 @@
         "google/protobuf": "^5",
         "jcupitt/vips": "^2",
         "phpunit/phpunit": "^13",
-        "sentry/sentry-symfony": "^5",
+        "sentry/sentry-symfony": "^5 || ^6",
         "symfony/form": "^7.4 || ^8",
         "brianium/paratest": "^7.28"
     },
@@ -42,9 +42,6 @@
         "google/protobuf": "Serve gRPC calls with generated protobuf message classes"
     },
     "autoload": {
-        "files": [
-            "src/Resources/services_resetter_polyfill.php"
-        ],
         "psr-4": {
             "FluffyDiscord\\RapiraBundle\\": "src/"
         }

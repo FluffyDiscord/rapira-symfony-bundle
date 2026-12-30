@@ -2,12 +2,12 @@
 
 namespace FluffyDiscord\RapiraBundle\Tests\Double;
 
-use Symfony\Component\DependencyInjection\ServicesResetterInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Counts reset() calls so a test can tell which container's resetter the worker used.
  */
-class RecordingServicesResetter implements ServicesResetterInterface
+class RecordingServicesResetter implements ResetInterface
 {
     public int $resetCount = 0;
 

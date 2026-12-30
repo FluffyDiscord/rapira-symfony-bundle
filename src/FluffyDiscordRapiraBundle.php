@@ -5,6 +5,7 @@ namespace FluffyDiscord\RapiraBundle;
 use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\GrpcHandlerPass;
 use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\ReconnectingSessionHandlerPass;
 use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\ResettableHttpCacheStorePass;
+use FluffyDiscord\RapiraBundle\DependencyInjection\Compiler\SentryPass;
 use FluffyDiscord\RapiraBundle\DependencyInjection\FluffyDiscordRapiraExtension;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\ExtensionInterface;
@@ -19,6 +20,7 @@ class FluffyDiscordRapiraBundle extends Bundle
         $container->addCompilerPass(new GrpcHandlerPass());
         $container->addCompilerPass(new ReconnectingSessionHandlerPass());
         $container->addCompilerPass(new ResettableHttpCacheStorePass());
+        $container->addCompilerPass(new SentryPass());
     }
 
     public function getContainerExtension(): ?ExtensionInterface

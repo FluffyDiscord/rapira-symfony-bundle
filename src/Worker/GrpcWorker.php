@@ -6,6 +6,7 @@ use FluffyDiscord\RapiraBundle\Event\Grpc\GrpcCallFailedEvent;
 use FluffyDiscord\RapiraBundle\Event\Grpc\GrpcCallReceivedEvent;
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerBootingEvent;
 use FluffyDiscord\RapiraBundle\Grpc\GrpcHandler;
+use FluffyDiscord\RapiraBundle\Sentry\SentryInterface;
 use Google\Protobuf\Internal\Message;
 use Psr\Container\ContainerInterface;
 use Rapira\Exception\RapiraThrowable;
@@ -24,7 +25,6 @@ use Rapira\Grpc\StreamingResponder;
 use Rapira\Grpc\UnaryCall;
 use Rapira\Http\Exchange;
 use Rapira\LogLevel;
-use Sentry\State\HubInterface as SentryHubInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 class GrpcWorker extends AbstractWorker
@@ -32,10 +32,10 @@ class GrpcWorker extends AbstractWorker
     public function __construct(
         KernelInterface                          $kernel,
         private readonly GrpcDispatcherInterface $dispatcher,
-        ?SentryHubInterface                      $sentryHub,
+        ?SentryInterface                         $sentry,
     )
     {
-        parent::__construct($kernel, $sentryHub);
+        parent::__construct($kernel, $sentry);
     }
 
     public function start(): void
@@ -98,7 +98,7 @@ class GrpcWorker extends AbstractWorker
                 $this->getEventDispatcher()->dispatch(new GrpcCallFailedEvent($call, $throwable));
             }
 
-            $this->sentryHub?->captureException($throwable);
+            $this->sentry?->captureException($throwable);
             $this->log((string) $throwable);
 
             $isDebug = $this->kernel->isDebug();

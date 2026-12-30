@@ -22,6 +22,4 @@ COPY composer.json composer.lock ./
 # jcupitt/vips (dev-only, for Mago) declares ext-ffi; the analyser only needs the class files.
 RUN composer install --no-interaction --no-progress --ignore-platform-req=ext-ffi
 # @invariant Mago's first run downloads its binary, so it runs here to keep QA offline.
-# Its wrapper loads Composer's autoloader, which requires this polyfill.
-COPY src/Resources/services_resetter_polyfill.php src/Resources/
 RUN php vendor/bin/mago --version

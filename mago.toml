@@ -2,7 +2,7 @@ php-version = "8.4.29"
 
 [source]
 paths = ["src"]
-includes = ["vendor"]
+includes = ["vendor", "tests/Stub"]
 
 [analyzer]
 minimum-fail-level = "warning"

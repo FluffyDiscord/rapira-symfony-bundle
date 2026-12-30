@@ -94,6 +94,13 @@ class ReconnectingPdoSessionHandler extends PdoSessionHandler
         $this->handler->createTable();
     }
 
+    public function clear(): void
+    {
+        $this->callWithReconnect(static function (PdoSessionHandler $handler): void {
+            $handler->clear();
+        });
+    }
+
     /**
      * @template TResult
      *

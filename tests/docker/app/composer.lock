@@ -521,11 +521,11 @@
         },
         {
             "name": "fluffydiscord/rapira-symfony-bundle",
-            "version": "dev-master",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "/bundle",
-                "reference": "329b99fc9ab07d7c02346c15679b0ddc0a2e0d6a"
+                "reference": "0c7ddc1448f8d6ac1da1ccb8505febdb946c964d"
             },
             "require": {
                 "php": "~8.4.29 || ~8.5.14 || >=8.6.1",
@@ -549,7 +549,7 @@
                 "google/protobuf": "^5",
                 "jcupitt/vips": "^2",
                 "phpunit/phpunit": "^13",
-                "sentry/sentry-symfony": "^5",
+                "sentry/sentry-symfony": "^5 || ^6",
                 "symfony/form": "^7.4 || ^8"
             },
             "suggest": {
@@ -561,9 +561,6 @@
             },
             "type": "symfony-bundle",
             "autoload": {
-                "files": [
-                    "src/Resources/services_resetter_polyfill.php"
-                ],
                 "psr-4": {
                     "FluffyDiscord\\RapiraBundle\\": "src/"
                 }

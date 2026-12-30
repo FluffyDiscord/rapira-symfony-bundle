@@ -3,6 +3,7 @@
 namespace FluffyDiscord\RapiraBundle\Worker;
 
 use FluffyDiscord\RapiraBundle\Event\Worker\WorkerRequestFinishedEvent;
+use FluffyDiscord\RapiraBundle\Sentry\SentryInterface;
 use Rapira\Exception\RapiraThrowable;
 use Rapira\Grpc\BidiStreamingCall;
 use Rapira\Grpc\ClientStreamingCall;
@@ -11,11 +12,10 @@ use Rapira\Grpc\UnaryCall;
 use Rapira\Http\Exchange;
 use Rapira\Http\Request as RapiraRequest;
 use Rapira\LogLevel;
-use Sentry\State\HubInterface as SentryHubInterface;
-use Symfony\Component\DependencyInjection\ServicesResetterInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\HttpKernel\RebootableInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @invariant Container services are read from the kernel when used, never kept: a unit that
@@ -26,8 +26,8 @@ abstract class AbstractWorker
     private int $outputBufferLevel = 0;
 
     public function __construct(
-        protected readonly KernelInterface     $kernel,
-        protected readonly ?SentryHubInterface $sentryHub,
+        protected readonly KernelInterface  $kernel,
+        protected readonly ?SentryInterface $sentry,
     )
     {
     }
@@ -44,7 +44,7 @@ abstract class AbstractWorker
         $this->outputBufferLevel = ob_get_level();
         ob_start();
 
-        $this->sentryHub?->pushScope();
+        $this->sentry?->startContext();
 
         // @invariant The previous unit may have shut down or rebooted the kernel: getContainer()
         // throws until it boots.
@@ -75,8 +75,7 @@ abstract class AbstractWorker
             $this->kernel->reboot(null);
         }
 
-        $this->sentryHub?->getClient()?->flush();
-        $this->sentryHub?->popScope();
+        $this->sentry?->endContext();
     }
 
     protected function getEventDispatcher(): EventDispatcherInterface
@@ -97,7 +96,7 @@ abstract class AbstractWorker
         }
 
         $servicesResetter = $container->get('services_resetter');
-        assert($servicesResetter instanceof ServicesResetterInterface);
+        assert($servicesResetter instanceof ResetInterface);
         $servicesResetter->reset();
     }
 
